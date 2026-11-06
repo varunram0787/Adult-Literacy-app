@@ -89,8 +89,7 @@ export const BatchesPage: React.FC = () => {
         fieldTimestamps: updatedFields
       }
 
-      await db.batches.put(updatedBatch)
-      await db.queueOutbox('batch', updatedBatch.id, 'update', updatedBatch)
+      await db.writeWithOutbox(db.batches, 'batch', 'update', updatedBatch)
     } else {
       // Create new batch with UUID v4
       const newBatch: Batch = {
@@ -111,8 +110,7 @@ export const BatchesPage: React.FC = () => {
         }
       }
 
-      await db.batches.add(newBatch)
-      await db.queueOutbox('batch', newBatch.id, 'create', newBatch)
+      await db.writeWithOutbox(db.batches, 'batch', 'create', newBatch, 'add')
     }
 
     setModalOpen(false)
@@ -135,8 +133,7 @@ export const BatchesPage: React.FC = () => {
       syncStatus: 'pending'
     }
 
-    await db.batches.put(softDeletedBatch)
-    await db.queueOutbox('batch', batch.id, 'delete', softDeletedBatch)
+    await db.writeWithOutbox(db.batches, 'batch', 'delete', softDeletedBatch)
     await loadBatches()
 
     if (navigator.onLine) {

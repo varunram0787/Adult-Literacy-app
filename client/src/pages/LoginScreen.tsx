@@ -1,17 +1,25 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Wifi, WifiOff, Lock, User, AlertCircle, ShieldCheck } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { LanguageSelector } from '../components/LanguageSelector'
 
 export const LoginScreen: React.FC = () => {
   const { t } = useTranslation()
-  const { login, isOnline } = useAuth()
+  const { login, isOnline, user } = useAuth()
+  const navigate = useNavigate()
 
-  const [username, setUsername] = useState('volunteer1@literacy.org')
-  const [password, setPassword] = useState('Password123!')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (user) {
+      navigate(user.role === 'admin' ? '/admin' : '/batches', { replace: true })
+    }
+  }, [navigate, user])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -27,16 +35,6 @@ export const LoginScreen: React.FC = () => {
       setError('auth.invalidCredentials')
     } finally {
       setLoading(false)
-    }
-  }
-
-  const fillDemo = (role: 'volunteer' | 'admin') => {
-    if (role === 'volunteer') {
-      setUsername('volunteer1@literacy.org')
-      setPassword('Password123!')
-    } else {
-      setUsername('admin@literacy.org')
-      setPassword('AdminPass123!')
     }
   }
 
@@ -96,7 +94,7 @@ export const LoginScreen: React.FC = () => {
                 value={username}
                 onChange={e => setUsername(e.target.value)}
                 className="w-full pl-11 pr-4 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 text-slate-900 text-base focus:bg-white focus:ring-2 focus:ring-teal-600 focus:border-teal-600 transition-all"
-                placeholder="volunteer@literacy.org"
+                placeholder="name@example.com"
               />
             </div>
           </div>
@@ -134,27 +132,13 @@ export const LoginScreen: React.FC = () => {
           </button>
         </form>
 
-        {/* Quick Demo Credentials */}
-        <div className="mt-6 pt-5 border-t border-slate-200">
-          <p className="text-xs text-slate-500 font-medium text-center mb-2.5">
-            Quick fill demo credentials:
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo('volunteer')}
-              className="touch-target py-2 px-3 text-xs font-semibold rounded-lg bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100 transition-all"
-            >
-              Demo Volunteer
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('admin')}
-              className="touch-target py-2 px-3 text-xs font-semibold rounded-lg bg-slate-100 text-slate-800 border border-slate-200 hover:bg-slate-200 transition-all"
-            >
-              Demo Admin
-            </button>
-          </div>
+        <div className="mt-5 text-center">
+          <Link
+            to="/guest"
+            className="text-sm font-semibold text-teal-800 underline underline-offset-4 hover:text-teal-900"
+          >
+            {t('auth.continueAsGuest')}
+          </Link>
         </div>
       </div>
 

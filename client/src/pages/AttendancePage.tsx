@@ -125,13 +125,7 @@ export const AttendancePage: React.FC = () => {
       newEvents.push(event)
     }
 
-    // Write all events append-only
-    await db.attendanceEvents.bulkAdd(newEvents)
-
-    // Queue outbox mutations
-    for (const ev of newEvents) {
-      await db.queueOutbox('attendanceEvent', ev.id, 'create', ev)
-    }
+    await db.writeManyWithOutbox(db.attendanceEvents, 'attendanceEvent', newEvents)
 
     setSaving(false)
     setSaveSuccess(true)

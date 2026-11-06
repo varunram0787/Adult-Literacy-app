@@ -59,6 +59,79 @@ export interface Assessment extends BaseEntity {
   notes?: string
 }
 
+export interface LessonAttempt extends BaseEntity {
+  learnerId: string
+  batchId: string
+  lessonId: string
+  submittedBy: string
+  attemptedAt: string
+  answers: Record<string, number>
+  score: number
+  totalQuestions: number
+  passed: boolean
+}
+
+export interface AIConsentEvent extends BaseEntity {
+  learnerId: string
+  purpose: 'learner_ai_assistance'
+  action: 'granted' | 'revoked'
+  consentVersion: 'v1'
+  recordedAt?: string
+  consentedBy?: string
+}
+
+export interface AILessonRecommendation {
+  lessonId: string
+  reason: string
+}
+
+export interface AILearnerAnalysis {
+  summary: string
+  strengths: string[]
+  areasForImprovement: string[]
+  strugglingTopics: string[]
+  revisionActivities: string[]
+  recommendedLessons: AILessonRecommendation[]
+  volunteerActions: string[]
+  evidence: {
+    assessmentCount: number
+    lessonAttemptCount: number
+    currentLevel: number
+  }
+  language: 'en' | 'kn' | 'hi'
+  generatedAt: string
+}
+
+export interface AIAssessmentFeedback {
+  encouragement: string
+  explanation: string
+  practiceLessonId: string | null
+  nextStep: string
+  evidence: {
+    officialResultUnchanged: boolean
+  }
+  language: 'en' | 'kn' | 'hi'
+  generatedAt: string
+}
+
+export interface AIVolunteerAssistantResult {
+  summary: string
+  supportActions: string[]
+  lessonIds: string[]
+  language: 'en' | 'kn' | 'hi'
+  generatedAt: string
+}
+
+export interface AIResponseCache {
+  id: string
+  userId: string
+  learnerId: string
+  requestType: 'analysis' | 'assessment-feedback'
+  sourceId: string
+  data: AILearnerAnalysis | AIAssessmentFeedback
+  cachedAt: string
+}
+
 export interface OutreachLog extends BaseEntity {
   learnerId: string
   contactMethod: 'call' | 'whatsapp' | 'home_visit'
@@ -70,7 +143,7 @@ export interface OutreachLog extends BaseEntity {
 
 export interface OutboxItem {
   id: string
-  entityType: 'learner' | 'batch' | 'attendanceEvent' | 'assessment' | 'outreachLog'
+  entityType: 'learner' | 'batch' | 'attendanceEvent' | 'assessment' | 'lessonAttempt' | 'aiConsent' | 'outreachLog'
   entityId: string
   operation: 'create' | 'update' | 'delete'
   payload: any
@@ -78,6 +151,7 @@ export interface OutboxItem {
   retryCount: number
   lastAttempt?: string
   lastError?: string
+  permanentError?: boolean
 }
 
 export interface MetaItem {

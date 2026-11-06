@@ -12,7 +12,7 @@ export interface MergeableEntity {
 }
 
 export function mergeRecords<T extends MergeableEntity>(localRecord: T, incomingRecord: T): T {
-  const merged: any = { ...localRecord }
+  const merged: Record<string, any> = { ...localRecord }
 
   const localTimestamps: Record<string, string> = localRecord.fieldTimestamps || {}
   const incomingTimestamps: Record<string, string> = incomingRecord.fieldTimestamps || {}
@@ -47,51 +47,37 @@ export function mergeRecords<T extends MergeableEntity>(localRecord: T, incoming
       continue
     }
 
-    // Both define the field: determine authoritative field timestamp
-    const hasLocalExplicit = key in localTimestamps
-    const hasIncomingExplicit = key in incomingTimestamps
+    const localTime = localTimestamps[key] || localRecord.updatedAt
+    const incomingTime = incomingTimestamps[key] || incomingRecord.updatedAt
+    const localMs = Date.parse(localTime)
+    const incomingMs = Date.parse(incomingTime)
 
-    if (hasIncomingExplicit && !hasLocalExplicit) {
-      // Incoming explicitly modified this field
+    if (Number.isFinite(incomingMs) && (!Number.isFinite(localMs) || incomingMs > localMs)) {
       merged[key] = incomingVal
-      mergedTimestamps[key] = incomingTimestamps[key]
-    } else if (hasLocalExplicit && !hasIncomingExplicit) {
-      // Local explicitly modified this field
-      merged[key] = localVal
-      mergedTimestamps[key] = localTimestamps[key]
+      mergedTimestamps[key] = incomingTime
     } else {
-      // Either both are explicit or both are fallback
-      const localTime = localTimestamps[key] || localRecord.updatedAt || '1970-01-01T00:00:00Z'
-      const incomingTime = incomingTimestamps[key] || incomingRecord.updatedAt || '1970-01-01T00:00:00Z'
-
-      const localMs = new Date(localTime).getTime()
-      const incomingMs = new Date(incomingTime).getTime()
-
-      if (incomingMs > localMs) {
-        merged[key] = incomingVal
-        mergedTimestamps[key] = incomingTime
-      } else {
-        merged[key] = localVal
-        mergedTimestamps[key] = localTime
-      }
+      merged[key] = localVal
+      if (Number.isFinite(localMs)) mergedTimestamps[key] = localTime
     }
   }
 
-  // Soft delete flag: if incoming is deleted and newer, respect it
-  if (incomingRecord.deleted !== undefined) {
-    const incomingUpdateMs = new Date(incomingRecord.updatedAt || 0).getTime()
-    const localUpdateMs = new Date(localRecord.updatedAt || 0).getTime()
-    if (incomingUpdateMs >= localUpdateMs) {
-      merged.deleted = incomingRecord.deleted
+  if (incomingRecord.deleted === true) {
+    const incomingUpdateMs = Date.parse(incomingRecord.updatedAt)
+    const localUpdateMs = Date.parse(localRecord.updatedAt)
+    if (
+      !localRecord.deleted
+      && Number.isFinite(incomingUpdateMs)
+      && (!Number.isFinite(localUpdateMs) || incomingUpdateMs > localUpdateMs)
+    ) {
+      merged.deleted = true
     }
   }
 
-  // Newest updatedAt overall
-  const maxUpdateMs = Math.max(
-    new Date(localRecord.updatedAt || 0).getTime(),
-    new Date(incomingRecord.updatedAt || 0).getTime()
-  )
-  merged.updatedAt = new Date(maxUpdateMs).toISOString()
+  const localUpdateMs = Date.parse(localRecord.updatedAt)
+  const incomingUpdateMs = Date.parse(incomingRecord.updatedAt)
+  if (Number.isFinite(incomingUpdateMs) && incomingUpdateMs > localUpdateMs) {
+    merged.updatedAt = incomingRecord.updatedAt
+  }
   merged.fieldTimestamps = mergedTimestamps
 
   return merged as T

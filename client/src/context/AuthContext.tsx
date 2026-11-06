@@ -6,6 +6,9 @@ import {
   getActiveSession,
   clearActiveSession
 } from '../services/auth'
+import { synchronizeWhenSessionAvailable } from '../services/syncLifecycle'
+import { syncManager } from '../services/syncManager'
+import { db } from '../db/db'
 
 interface AuthContextType {
   user: User | null
@@ -31,10 +34,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     window.addEventListener('offline', handleOffline)
 
     // Load active session on boot
-    getActiveSession().then(storedSession => {
+    const initializeSession = async () => {
+      if ('caches' in window) {
+        try {
+          await window.caches.delete('api-cache')
+        } catch (error) {
+          console.error('Unable to remove the previous authenticated API cache', error)
+        }
+      }
+      const storedSession = await getActiveSession()
       setSession(storedSession)
       setLoading(false)
-    })
+      synchronizeWhenSessionAvailable(storedSession)
+    }
+    void initializeSession()
 
     return () => {
       window.removeEventListener('online', handleOnline)
@@ -46,12 +59,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const result = await authLogin(username, password)
     if (result.success && result.session) {
       setSession(result.session)
+      synchronizeWhenSessionAvailable(result.session)
       return { success: true }
     }
     return { success: false, error: result.error || 'auth.invalidCredentials' }
   }
 
   const logout = async () => {
+    if ((await syncManager.getSyncStatus()).state === 'syncing') {
+      throw new Error('auth.waitForSyncBeforeLogout')
+    }
+    if (await db.outbox.count() > 0) {
+      throw new Error('auth.syncBeforeLogout')
+    }
     await clearActiveSession()
     setSession(null)
   }

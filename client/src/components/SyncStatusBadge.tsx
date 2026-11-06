@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WifiOff, RefreshCw, CheckCircle2, Clock, CloudAlert } from 'lucide-react'
+import { WifiOff, RefreshCw, CheckCircle2, Clock, CloudAlert, AlertCircle } from 'lucide-react'
 import { syncManager, type SyncState } from '../services/syncManager'
 
 export const SyncStatusBadge: React.FC = () => {
@@ -8,6 +8,7 @@ export const SyncStatusBadge: React.FC = () => {
   const [status, setStatus] = useState<SyncState>('synced')
   const [pendingCount, setPendingCount] = useState(0)
   const [lastSync, setLastSync] = useState<string | null>(null)
+  const [syncError, setSyncError] = useState<string | null>(null)
   const [isSyncing, setIsSyncing] = useState(false)
 
   const updateStatus = async () => {
@@ -15,6 +16,7 @@ export const SyncStatusBadge: React.FC = () => {
     setStatus(s.state)
     setPendingCount(s.pendingCount)
     setLastSync(s.lastSync)
+    setSyncError(s.error)
   }
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export const SyncStatusBadge: React.FC = () => {
     const handleOnline = () => {
       updateStatus()
       // Automatic sync trigger on online event
-      syncManager.syncNow()
+      void syncManager.syncForActiveSession()
     }
     const handleOffline = () => updateStatus()
 
@@ -47,9 +49,12 @@ export const SyncStatusBadge: React.FC = () => {
   const handleManualSync = async () => {
     if (isSyncing) return
     setIsSyncing(true)
-    await syncManager.syncNow()
-    setIsSyncing(false)
-    await updateStatus()
+    try {
+      await syncManager.syncNow({ force: true })
+    } finally {
+      setIsSyncing(false)
+      await updateStatus()
+    }
   }
 
   const formatLastSync = (iso: string | null) => {
@@ -83,6 +88,17 @@ export const SyncStatusBadge: React.FC = () => {
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-yellow-500/15 text-yellow-800 border border-yellow-500/30">
           <CloudAlert className="w-3.5 h-3.5" />
           {t('app.pending', { count: pendingCount })}
+        </span>
+      )}
+
+      {status === 'error' && (
+        <span
+          role="alert"
+          title={syncError || undefined}
+          className="inline-flex max-w-[240px] items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/15 text-rose-700 border border-rose-500/30"
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{syncError || 'Synchronization failed'}</span>
         </span>
       )}
 

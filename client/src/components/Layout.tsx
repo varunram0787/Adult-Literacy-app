@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Volume2,
   BarChart3,
+  Brain,
   LogOut,
   UserCheck
 } from 'lucide-react'
@@ -23,8 +24,13 @@ export const Layout: React.FC = () => {
   const navigate = useNavigate()
 
   const handleLogout = async () => {
-    await logout()
-    navigate('/login')
+    try {
+      await logout()
+      navigate('/login')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'auth.logoutFailed'
+      window.alert(t(message))
+    }
   }
 
   const navItems = [
@@ -32,6 +38,8 @@ export const Layout: React.FC = () => {
     { to: '/learners', label: t('nav.learners'), icon: Users },
     { to: '/attendance', label: t('nav.attendance'), icon: CheckSquare },
     { to: '/assessments', label: t('nav.assessments'), icon: Award },
+    { to: '/lessons', label: t('nav.lessons'), icon: BookOpen },
+    { to: '/ai-support', label: t('nav.aiSupport'), icon: Brain },
     { to: '/outreach', label: t('nav.outreach'), icon: AlertTriangle },
     { to: '/learner-mode', label: t('nav.learnerMode'), icon: Volume2, highlight: true }
   ]
@@ -127,7 +135,7 @@ export const Layout: React.FC = () => {
       </div>
 
       {/* Mobile Bottom Navigation Bar (Thumb-Accessible for 360px+ screens) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 px-2 py-1 shadow-lg flex justify-around items-center">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 px-2 py-1 shadow-lg flex justify-start gap-1 items-center overflow-x-auto">
         {navItems.map(item => {
           const Icon = item.icon
           return (
@@ -135,7 +143,7 @@ export const Layout: React.FC = () => {
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
-                `touch-target flex flex-col items-center justify-center p-1 rounded-xl text-[10px] font-semibold transition-all min-w-[50px] ${
+                `touch-target flex shrink-0 flex-col items-center justify-center p-1 rounded-xl text-[10px] font-semibold transition-all min-w-[50px] ${
                   isActive
                     ? item.highlight
                       ? 'text-amber-600 bg-amber-50 font-bold'

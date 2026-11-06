@@ -1,40 +1,87 @@
+import os
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from datetime import datetime
 
-from database import engine, Base, get_db
+from database import engine, get_db
+from migrate import assert_migrations_current
 import models
 import auth
 from sync import router as sync_router
 from analytics import router as analytics_router
-from insights import router as insights_router
+from ai_routes import router as ai_router
 
-# Create all database tables
-Base.metadata.create_all(bind=engine)
+environment = os.environ.get("APP_ENV", "development").lower()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    assert_migrations_current(engine)
+    yield
+
 
 app = FastAPI(
     title="Adult Literacy Program Tracker API",
-    description="Offline-First Sync, Analytics, and AI Insights Backend",
-    version="1.0.0"
+    description=(
+        "Offline-first sync, analytics, learning progress, and consent-gated AI assistance"
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
-# Enable CORS for frontend Vite dev server and PWA
+allowed_origins = [
+    origin.strip()
+    for origin in os.environ.get(
+        "FRONTEND_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
+if environment == "production" and not os.environ.get("FRONTEND_ORIGINS"):
+    raise RuntimeError("FRONTEND_ORIGINS must be configured for production")
+if not allowed_origins:
+    raise RuntimeError("FRONTEND_ORIGINS must contain at least one allowed origin")
+if "*" in allowed_origins:
+    raise RuntimeError("FRONTEND_ORIGINS must not contain a wildcard origin")
+if environment == "production" and any(
+    not origin.startswith("https://") for origin in allowed_origins
+):
+    raise RuntimeError("Production FRONTEND_ORIGINS must use HTTPS")
+
+# Enable CORS only for explicitly configured frontend origins.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+@app.middleware("http")
+async def disable_api_response_caching(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 # Include routers
 app.include_router(sync_router)
 app.include_router(analytics_router)
-app.include_router(insights_router)
+app.include_router(ai_router)
 
 @app.get("/api/health")
 def health_check():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database health check failed"
+        ) from exc
     return {
         "status": "healthy",
         "service": "literacy-tracker-server",
@@ -57,7 +104,7 @@ def login(req: auth.LoginRequest, db: Session = Depends(get_db)):
     return auth.TokenResponse(
         access_token=token,
         token_type="bearer",
-        expires_in=60 * 24 * 7 * 60, # seconds
+        expires_in=auth.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         user=auth.UserResponse(
             id=user.id,
             email=user.email,

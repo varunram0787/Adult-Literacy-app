@@ -5,12 +5,17 @@ from datetime import datetime, timedelta
 from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from database import get_db
 import models
 
-SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "super-secret-literacy-jwt-key-2026")
+SECRET_KEY = os.environ.get("JWT_SECRET_KEY")
+if not SECRET_KEY or not SECRET_KEY.strip():
+    raise RuntimeError("JWT_SECRET_KEY must be configured before starting the API")
+SECRET_KEY = SECRET_KEY.strip()
+if len(SECRET_KEY) < 32:
+    raise RuntimeError("JWT_SECRET_KEY must contain at least 32 characters")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 7 days token
 
@@ -34,8 +39,8 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 class LoginRequest(BaseModel):
-    username: str
-    password: str
+    username: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
 
 class UserResponse(BaseModel):
     id: str
@@ -59,7 +64,7 @@ def get_current_user(token: Optional[str] = Depends(oauth2_scheme), db: Session 
         if user_id is None:
             return None
         return db.query(models.User).filter(models.User.id == user_id).first()
-    except Exception:
+    except jwt.PyJWTError:
         return None
 
 def require_authenticated_user(current_user: Optional[models.User] = Depends(get_current_user)) -> models.User:

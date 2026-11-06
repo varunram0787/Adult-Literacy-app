@@ -1,0 +1,3 @@
+/server/backups/
+/server/.restore-*.tmp
+/server/.literacy-backup-*.tmp

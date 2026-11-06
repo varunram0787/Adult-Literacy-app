@@ -79,4 +79,42 @@ describe('Field-Level Merge Engine', () => {
     expect(merged.name).toBe('New Name')
     expect(merged.fieldTimestamps.name).toBe('2026-10-01T12:05:00Z')
   })
+
+  it('merges baselineLevel by its field timestamp and preserves newer soft deletion', () => {
+    const local = {
+      id: 'l-2',
+      name: 'Local Name',
+      baselineLevel: 1,
+      updatedAt: '2026-10-01T12:10:00Z',
+      deleted: false,
+      fieldTimestamps: {
+        name: '2026-10-01T12:10:00Z',
+        baselineLevel: '2026-10-01T12:00:00Z'
+      }
+    }
+    const incoming = {
+      id: 'l-2',
+      name: 'Stale Name',
+      baselineLevel: 2,
+      updatedAt: '2026-10-01T12:20:00Z',
+      deleted: true,
+      fieldTimestamps: {
+        name: '2026-10-01T12:05:00Z',
+        baselineLevel: '2026-10-01T12:20:00Z'
+      }
+    }
+
+    const merged = mergeRecords(local, incoming)
+    expect(merged.name).toBe('Local Name')
+    expect(merged.baselineLevel).toBe(2)
+    expect(merged.fieldTimestamps.baselineLevel).toBe('2026-10-01T12:20:00Z')
+    expect(merged.deleted).toBe(true)
+
+    const laterNonDeleteUpdate = mergeRecords(merged, {
+      ...incoming,
+      updatedAt: '2026-10-01T12:25:00Z',
+      deleted: false
+    })
+    expect(laterNonDeleteUpdate.deleted).toBe(true)
+  })
 })

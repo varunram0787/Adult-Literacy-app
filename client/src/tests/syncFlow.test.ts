@@ -138,6 +138,8 @@ describe('Offline -> Online Sync Flow Integration Test', () => {
               batches: [],
               attendanceEvents: [],
               assessments: [],
+              lessonAttempts: [],
+              aiConsentEvents: [],
               outreachLogs: []
             }
           })

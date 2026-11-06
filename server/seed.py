@@ -1,17 +1,46 @@
+import os
 import uuid
 import json
 from datetime import datetime, timedelta
-from database import SessionLocal, Base, engine
+from database import SessionLocal, engine
 import models
 import auth
+from migrate import run_migrations
 
-def seed_database():
-    Base.metadata.create_all(bind=engine)
+def seed_database(replace_existing: bool = False):
+    if os.environ.get("APP_ENV", "development").lower() == "production":
+        raise RuntimeError("Demo seeding is disabled when APP_ENV=production")
+
+    run_migrations(engine)
     db = SessionLocal()
+
+    existing_models = (
+        models.User,
+        models.SyncCursorTracker,
+        models.Learner,
+        models.Batch,
+        models.AttendanceEvent,
+        models.Assessment,
+        models.LessonAttempt,
+        models.AIConsentEvent,
+        models.OutreachLog,
+    )
+    has_existing_data = any(
+        db.query(model).limit(1).first() is not None
+        for model in existing_models
+    )
+    if has_existing_data and not replace_existing:
+        db.close()
+        raise RuntimeError(
+            "Refusing to replace existing database records. "
+            "Set ALLOW_DESTRUCTIVE_SEED=true only for a disposable development database."
+        )
 
     # Clear existing data to ensure clean seed state
     db.query(models.AttendanceEvent).delete()
     db.query(models.Assessment).delete()
+    db.query(models.LessonAttempt).delete()
+    db.query(models.AIConsentEvent).delete()
     db.query(models.OutreachLog).delete()
     db.query(models.Learner).delete()
     db.query(models.Batch).delete()
@@ -291,4 +320,5 @@ def seed_database():
     print("Seed complete! Demo dataset ready with 3 batches, 40 learners, 30 days of attendance, and at-risk learners.")
 
 if __name__ == "__main__":
-    seed_database()
+    allow_replacement = os.environ.get("ALLOW_DESTRUCTIVE_SEED", "").lower() == "true"
+    seed_database(replace_existing=allow_replacement)

@@ -3,6 +3,16 @@
 
 An **offline-first Progressive Web App (PWA)** built for field volunteers conducting adult literacy classes in rural and remote villages with little or no internet connectivity.
 
+> **Current status:** This repository implements learner registration, attendance,
+> micro-assessments, outreach records, offline storage/synchronization, admin
+> reporting, five offline-first lessons, and consent-gated OpenAI assistance.
+> AI support is disabled unless explicitly configured and never runs offline.
+> The starter curriculum contains five localized lessons (one per literacy
+> level); it is not an externally reviewed or comprehensive curriculum. Admin metrics use
+> stored attendance and assessment records; historical trend metrics are not
+> available. The AI insight stubs are not exposed by the API. Production
+> deployment is not supported yet; see [the production-readiness report](./docs/production-readiness.md).
+
 ---
 
 ## 🌟 Key Features
@@ -16,12 +26,14 @@ An **offline-first Progressive Web App (PWA)** built for field volunteers conduc
    - Client-side validation powered by **Zod**.
 3. **One-Tap Attendance**:
    - Pick batch and date, see student roster with **large 52px Present/Absent toggle buttons**, "Mark All Present" / "Mark All Absent", and single Save.
-   - **Append-only event sourcing**: Each attendance mark is recorded as a tamper-proof event `(learnerId, batchId, date, status, markedBy, timestamp)`. The latest event per learner and date defines the status, ensuring two volunteers never overwrite each other.
-4. **Structured Micro-Assessments & Milestones**:
+   - **Append-only event sourcing**: Each attendance mark is recorded as an event `(learnerId, batchId, date, status, markedBy, timestamp)`. Analytics use the latest event per learner, batch and date.
+4. **Structured Lessons, Micro-Assessments & Milestones**:
+   - Five offline-first lessons span the existing literacy levels, with objectives, guided examples and short knowledge checks in English, Kannada and Hindi.
+   - Lesson attempts are stored separately from official milestone assessments, are append-only, and do not change a learner's official level.
    - Evaluates 5 core pillars: Letter Recognition, Word Reading, Sentence Reading, Basic Writing, Numeracy (0-10 score each).
    - Real-time score computation (0-50) and recommended literacy level.
    - Advancing a level automatically triggers a celebratory **Milestone Badge**.
-5. **On-Device Rules-Based Drop-Out Prevention (Tier 1 AI)**:
+5. **On-Device Rules-Based Attendance Risk Flags**:
    - Pure function running entirely on-device from local records.
    - Automatically flags learners as **"At Risk"** if:
      - Absent **3+ consecutive sessions**, OR
@@ -36,12 +48,19 @@ An **offline-first Progressive Web App (PWA)** built for field volunteers conduc
    - Simple, high-contrast, large-touch visual cards designed for the volunteer to hand the phone to the adult learner.
    - Pronunciation powered by the browser's **Web Speech API** (`speechSynthesis`).
    - Graceful fallback notice if language voice is not pre-installed on the device.
-8. **Admin Supervision & Analytics (Online)**:
-   - Total enrolled learners, overall attendance rate, at-risk counts, and active batches.
-   - Interactive charts: **Level Progression Funnel** (Level 0 through 4) and **Village Attendance Breakdown** using Recharts.
+8. **Admin Supervision & Reporting**:
+   - Enrolled learners, recorded attendance rates, attendance-based risk counts, assessments and active batches.
+   - Interactive charts: **Level Progression Funnel** (Level 0 through 4), attendance by village and batch.
+   - Volunteer session and assessment counts use stored records.
+   - Attendance rates resolve to the latest mark per learner, batch and date. Missing attendance is shown as unavailable, not estimated.
    - Direct one-click **CSV Exports** for Learners and Attendance.
-   - **Tier 2 Server-Side AI Insights**: Cohort dropout risk scoring computed via Scikit-Learn with actionable volunteer recommendations.
-   - Documented extension point stub (`POST /api/assessments/ai`) for future multimodal voice/vision grading.
+   - Offline dashboard calculations use locally stored records and are clearly marked as local data.
+   - Volunteer AI support uses saved learning records for progress analysis,
+     assessment guidance, and constrained teaching suggestions. Each request
+     requires recorded learner consent and an online connection.
+   - Provider requests exclude learner names, contact details, village, notes,
+     and raw answer text. Generated feedback never changes official records.
+     Previously generated learner results are cached per volunteer on-device.
 9. **Multilingual from Day One (i18n)**:
    - Complete `react-i18next` translations for **English**, **Kannada (ಕನ್ನಡ)**, and **Hindi (हिन्दी)**.
 
@@ -56,11 +75,14 @@ An **offline-first Progressive Web App (PWA)** built for field volunteers conduc
   - `batches`: Class batch schedule, village, volunteer assignment.
   - `attendanceEvents`: Append-only attendance events.
   - `assessments`: Append-only milestone evaluation history.
+  - `lessonAttempts`: Append-only lesson quiz attempts with server-verified scores.
+  - `aiConsentEvents`: Append-only learner permission grants and revocations.
+  - `aiResponseCache`: Per-user AI analysis and assessment-feedback cache; never synchronized.
   - `outreachLogs`: Append-only volunteer outreach logs.
   - `outbox`: FIFO queue of local mutations awaiting server push.
   - `meta`: Offline session credentials, sync cursors, device ID.
 - **Conflict Resolution**:
-  - **Attendance & Assessments**: Append-only event sourcing (`argMax(timestamp)`).
+  - **Attendance, Assessments & Lesson Attempts**: Append-only event records; duplicate delivery is idempotent.
   - **Learners & Batches**: Field-level merge (`fieldTimestamps: Record<string, string>`). The newest timestamp per field wins; untouched fields are preserved.
 
 ---
@@ -68,13 +90,23 @@ An **offline-first Progressive Web App (PWA)** built for field volunteers conduc
 ## 🚀 Quick Setup & Run Instructions
 
 ### Prerequisites
-- Node.js (v18+)
-- Python (3.10+)
+- Node.js compatible with the versions pinned in `client/package.json`
+- Python 3.12 (the backend environment used for the current test run)
 
 ### 1. Backend Setup (FastAPI + SQLite)
 Open a terminal in the root folder:
 
 ```bash
+# Configure a private JWT signing key of at least 32 characters.
+# PowerShell:
+$env:JWT_SECRET_KEY = "<at least 32 random characters>"
+$env:FRONTEND_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+# Schema changes are applied explicitly, never at API startup.
+$env:APP_ENV = "development"
+# Bash (Linux/macOS):
+export JWT_SECRET_KEY="<at least 32 random characters>"
+export FRONTEND_ORIGINS="http://localhost:5173,http://127.0.0.1:5173"
+
 # 1. Create and activate Python virtual environment
 python -m venv venv
 # On Windows:
@@ -82,17 +114,49 @@ python -m venv venv
 # On Linux/macOS:
 # source venv/bin/activate
 
-# 2. Install backend dependencies
-pip install fastapi uvicorn sqlalchemy pydantic pyjwt bcrypt scikit-learn numpy pytest httpx python-multipart passlib
+# 2. Install the pinned backend dependencies
+pip install -r server/requirements.txt
 
-# 3. Seed demo data (3 batches, 40 learners, 30 days of attendance, at-risk learners)
+# 3. Apply versioned schema migrations.
 cd server
+python migrate.py
+
+# 4. Seed demo data only in a new/disposable development database.
 python seed.py
 
-# 4. Start the FastAPI server
+# 5. Start the FastAPI server
 uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
+The seed command refuses to overwrite a populated database. To intentionally
+replace data in a disposable development database only, set
+`ALLOW_DESTRUCTIVE_SEED=true` before running it. Never set this for a database
+containing real learner records.
 The server will start on `http://127.0.0.1:8000` (API docs at `http://127.0.0.1:8000/docs`).
+`JWT_SECRET_KEY` is required; the API refuses to start without it. Set
+`FRONTEND_ORIGINS` to a comma-separated list of the exact frontend origins for
+your deployment. The local development origins above are the default. Apply
+schema changes explicitly before starting the API:
+
+```powershell
+cd server
+python migrate.py
+```
+
+The migration ledger records version, filename, checksum, and application time.
+The first migration safely creates missing core tables without deleting or
+rewriting existing rows; subsequent migrations add lesson attempts and AI
+consent. Existing unversioned databases are adopted by running the same command.
+The API refuses to start if its migration ledger is missing, incomplete, or
+does not match the checked-in migration files. Do not edit an applied migration;
+add a new, incrementally numbered migration instead.
+
+AI is off by default. To enable it in a development environment, configure
+`AI_ENABLED=true`, `OPENAI_API_KEY` (server only), and optionally `OPENAI_MODEL`
+and `AI_REQUESTS_PER_HOUR`. Do not put the API key in client variables or source
+control. Each learner must have a synchronized consent grant before a request
+can include their minimized assessment or learning records. OpenAI processes
+the permitted minimized data; confirm applicable consent, privacy terms, and
+organizational approval before enabling this in a real program.
 
 ### 2. Frontend Setup (React PWA)
 Open a second terminal:
@@ -110,34 +174,51 @@ Open your browser at `http://localhost:5173/`.
 
 ---
 
-## 👥 Demo Credentials
+## 👥 User Accounts
 
-| Role | Username / Email | Password | Assigned Village |
-| :--- | :--- | :--- | :--- |
-| **Field Volunteer** | `volunteer1@literacy.org` | `Password123!` | Shivapura |
-| **Admin Supervisor** | `admin@literacy.org` | `AdminPass123!` | Central Oversight |
+There is no public sign-up flow. User accounts must be provisioned by an administrator.
+The login screen also offers guest access to the static learner audio practice
+only. Guest access does not expose learner records, admin tools, lessons tied to
+learner progress, or server synchronization, and does not save practice results.
 
-> 💡 **Tip:** On the login screen, click **"Demo Volunteer"** or **"Demo Admin"** for 1-click auto-fill.
+The following demo accounts are created by `server/seed.py` in a disposable
+development database only:
+
+| Role | Username / email | Password | Access |
+| --- | --- | --- | --- |
+| Admin Supervisor | `admin@literacy.org` | `AdminPass123!` | Admin dashboard and program data |
+| Field Volunteer | `volunteer1@literacy.org` | `Password123!` | Volunteer workflows for Shivapura |
+
+These are public demo credentials, not secure production accounts. Never use
+them with real learner data or in a production deployment. The screenshot's
+second credentialed role is a **Field Volunteer**, not a learner account.
+Learners currently have no login credentials; they can use the limited
+local-only guest practice or the volunteer-controlled learner view.
 
 ---
 
 ## 🧪 Testing
 
 ### Frontend Unit & Integration Tests (Vitest)
-Tests drop-out rules, field-level conflict merge, and simulated offline-to-online sync:
+Tests drop-out rules, field-level conflict merge, localized lesson scoring, and
+offline-to-online sync:
 ```bash
 cd client
 npm test
 ```
-*Expected: 7 passed tests across 3 test suites.*
+Run the installed frontend tests with `npm test`; test counts change as tests are added.
 
 ### Backend Tests (Pytest)
-Tests health, JWT login, push/pull delta sync with cursor, analytics, and AI insights:
+Tests health, JWT login, push/pull delta sync, analytics, village-scoped lesson
+attempt storage and server-side scoring, and that the former static AI insight
+endpoint is no longer exposed:
 ```bash
 cd server
 pytest test_backend.py -v
 ```
-*Expected: 4 passed tests.*
+Run the backend tests with `python -m pytest test_backend.py -v`. Tests configure
+a temporary SQLite database; they do not use `server/literacy.db`.
+Run frontend checks from `client` with `npm test` and `npm run build`.
 
 ---
 
@@ -147,7 +228,7 @@ Follow these steps in Google Chrome or any Chromium browser:
 
 1. **Initial Online Login & Cache**:
    - Open `http://localhost:5173/`.
-   - Log in with `volunteer1@literacy.org` and `Password123!`.
+   - Sign in using an account provisioned by an administrator.
    - The app loads your batches and pulls learners from the server.
    - The Web Crypto API securely derives and caches a PBKDF2 credential hash in IndexedDB with a 7-day expiry.
 2. **Go Completely Offline (Airplane Mode / DevTools)**:
@@ -186,3 +267,108 @@ npm run build
 npm run preview
 ```
 The Service Worker (`dist/sw.js`) precaches the complete app shell (HTML, CSS, JS, SVG assets, and fonts), enabling instant loading in airplane mode.
+
+## Production deployment and operations
+
+The application is **not ready for production deployment**. Versioned database
+migrations and SQLite backup/restore commands are available, but scheduled
+off-host backups, operational restore drills, login rate limiting, and
+production monitoring are not configured. The backend has only been verified
+with SQLite and a single-process development setup; do not run multiple API
+replicas against a local SQLite file.
+
+### Environment configuration
+
+| Variable | Required / default | Purpose |
+| --- | --- | --- |
+| `JWT_SECRET_KEY` | Required; minimum 32 characters | Signs API tokens. Use a unique secret manager value; never commit it. |
+| `FRONTEND_ORIGINS` | Localhost origins by default | Comma-separated exact browser origins allowed by CORS. |
+| `DATABASE_URL` | `sqlite:///./literacy.db` | SQLAlchemy database URL. A production database other than SQLite has not been verified. |
+| `APP_ENV` | `development` | Set to `production` for a deployment environment. |
+| `DB_BACKUP_DIR` | `<database directory>/backups` | Optional SQLite backup location. Prefer a restricted, encrypted, off-host location. |
+| `ALLOW_DESTRUCTIVE_SEED` | Unset | Only set to `true` for a disposable database when intentionally replacing demo data. |
+| `AI_ENABLED` | `false` | Explicit opt-in for provider-backed AI routes. |
+| `OPENAI_API_KEY` | Required only when AI is enabled | Server-only OpenAI API credential; never expose to the frontend. |
+| `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI Chat Completions model used by the backend. |
+| `AI_REQUESTS_PER_HOUR` | `20` | Per-user in-process request limit; shared across replicas only when a shared limiter is added. |
+
+### Deployment architecture recommendation
+
+For a future controlled pilot, use one backend instance behind an HTTPS reverse
+proxy, a static HTTPS host/CDN for the Vite build, and a persistent database
+with encrypted backups. Keep the API private to the configured frontend origin.
+Before using a managed database or multiple API instances, add and test a
+supported database driver and native backup tooling, foreign keys, rate
+limiting, backup scheduling, and restore procedures. The versioned migration
+runner supports the SQLAlchemy database URL, but SQLite is the only database
+engine tested by this project.
+
+Build the client with `cd client; npm ci; npm run build`, then publish
+`client/dist` only on an HTTPS origin. Set `FRONTEND_ORIGINS` to that exact
+origin and `APP_ENV=production`. Run `python migrate.py` from `server` before
+starting the API. Deploy the API
+with a process manager and bind it behind the reverse proxy; do not expose
+Uvicorn directly to the public internet. The liveness/readiness endpoint is
+`GET /api/health`; it returns `503` when the database cannot be reached.
+
+### Database migrations
+
+Run migrations from the `server` directory before starting the API or after
+deploying a version that includes new migrations:
+
+```powershell
+python migrate.py
+```
+
+The command is repeatable and records applied versions with checksums. Each
+migration runs in its own transaction. A failed migration is rolled back and
+reported; already completed earlier migrations remain recorded. Existing
+unversioned databases are upgraded without deleting records. Test upgrades
+against a separate copy before using real learner data. Keep applied migration
+files immutable; create the next numbered file for future schema changes.
+
+### SQLite backup and restore
+
+The database administration command uses SQLite's online backup API, so a
+backup is a consistent snapshot even while the API is connected. It validates
+the resulting database before publishing it under a timestamped, collision-safe
+filename. Set `DB_BACKUP_DIR` to a restricted location outside the repository,
+preferably encrypted and off-host; backups contain sensitive learner data and
+must have access controls and retention appropriate to the program. The default
+is `server/backups/`, which is ignored by Git but is not a production backup
+location.
+
+Create a backup from the `server` directory:
+
+```powershell
+python db_admin.py backup
+```
+
+For recovery, first stop the API and make sure no process has the database open.
+Review the chosen backup path. Existing databases are never replaced unless
+`--replace` is supplied. The command validates SQLite integrity, stages the
+backup in the database directory, applies any pending migrations to the staged
+copy, verifies migration state and record counts, and preserves a separate
+pre-restore safety backup before swapping the database file:
+
+```powershell
+python db_admin.py restore --from "C:\secure-backups\literacy-20261103T000000Z-ab12cd34.sqlite3"
+```
+
+When restoring over an existing database, explicitly authorize replacement:
+
+```powershell
+python db_admin.py restore --from "C:\secure-backups\literacy-20261103T000000Z-ab12cd34.sqlite3" --replace
+```
+
+After restoration, run `python migrate.py` (normally already current), start the
+API, confirm `GET /api/health`, and perform application-level record checks.
+If post-swap verification fails, the command attempts to restore the
+pre-restore safety backup and reports that backup path. Preserve the backup
+until the restored service and data have been verified. This CLI supports
+file-backed SQLite only; use the managed database vendor's backup and recovery
+tools for any other engine.
+
+Never use the destructive seed script as a rollback or recovery procedure.
+Application rollback still requires redeploying the previous application
+version; database schema rollback is not automatic.

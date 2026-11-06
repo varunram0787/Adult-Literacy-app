@@ -43,6 +43,21 @@ Returns current authenticated user.
 
 ### `POST /api/sync/push`
 Receives batched mutations queued in the client's local IndexedDB outbox.
+Every item is validated independently. Supported records are learners, batches,
+attendance events, assessments, lesson attempts, AI consent events, and outreach
+logs. Learner and batch changes use field timestamps; attendance, assessment,
+lesson-attempt, consent, and outreach records are append-only. Lesson attempt scores are recomputed by the
+server from the published lesson's answer key; client-supplied scores are not
+trusted.
+Lesson-attempt payloads include `learnerId`, `batchId`, `lessonId`,
+`attemptedAt`, and an `answers` map containing the published question IDs and
+selected option indexes. The server validates the lesson and complete answer
+set, records the authenticated user's name, and returns the verified score,
+question count, and pass status in `changes.lessonAttempts`. Only attempts with
+at least two correct answers out of three are marked passed.
+Each operation ID is persisted with a payload fingerprint so replaying the same
+operation is safe, while reusing an ID for different data is rejected. Volunteer
+operations are restricted to the authenticated user's assigned village.
 - **Headers**: `Authorization: Bearer <token>`
 - **Request Body**:
   ```json
@@ -98,14 +113,25 @@ Receives batched mutations queued in the client's local IndexedDB outbox.
 - **Response (200 OK)**:
   ```json
   {
-    "processedItemIds": ["outbox-op-1", "outbox-op-2"],
+    "processedItemIds": ["outbox-op-1"],
+    "acknowledgements": [
+      {"itemId": "outbox-op-1", "success": true, "retryable": false},
+      {"itemId": "outbox-op-2", "success": false, "retryable": false, "error": "Payload validation failed"}
+    ],
     "serverCursor": 1042,
     "serverTimestamp": "2026-10-18T14:30:02Z"
   }
   ```
+  `processedItemIds` contains only successfully applied or safely deduplicated
+  operations. Clients must retain failed operations; retryable failures may be
+  retried with exponential backoff, while validation and authorization failures
+  require correction rather than automatic retries.
 
 ### `GET /api/sync/pull?since=<cursor>`
 Retrieves all records modified or created on the server since the given cursor.
+Volunteer responses contain only records in the volunteer's assigned village
+and related attendance, assessment, lesson-attempt, AI-consent, and outreach
+records.
 - **Query Parameters**:
   - `since`: Integer cursor or 0 for initial fetch.
   - `deviceId`: Client device ID to avoid echoing recent changes back if requested.
@@ -119,6 +145,8 @@ Retrieves all records modified or created on the server since the given cursor.
       "batches": [ ... ],
       "attendanceEvents": [ ... ],
       "assessments": [ ... ],
+      "lessonAttempts": [ ... ],
+      "aiConsentEvents": [ ... ],
       "outreachLogs": [ ... ]
     }
   }
@@ -129,25 +157,85 @@ Retrieves all records modified or created on the server since the given cursor.
 ## 3. Analytics & Admin Endpoints
 
 ### `GET /api/admin/analytics`
-Online endpoint providing consolidated KPIs:
-- Total active enrollments
-- Overall and village-wise attendance rates
-- 5-stage Literacy progression funnel (Level 0 through 4)
-- At-risk learners count & trends
-- Volunteer activity summary (sessions conducted, assessments recorded)
+Admin-only endpoint calculated from active server records. Attendance is
+resolved to the latest non-deleted mark per learner, batch, and date before
+rates are computed. If the denominator is empty, the rate is `null`, not an
+estimated percentage.
+
+Response fields include:
+- `totalLearners`, `totalBatches`, `attendanceRecords`, and `assessmentCount`
+- `overallAttendanceRate` (integer percent or `null`)
+- `levelFunnel` (current learner levels 0 through 4)
+- `villageAttendance` and `batchAttendance`, including learner and mark counts
+- `atRiskCount`, based on actual session dates and the attendance rules:
+  three consecutive missed sessions, less than 50% attendance in the last 14
+  calendar days with at least two held sessions, or no attendance in the last
+  seven days when sessions occurred. Sessions before learner enrollment are
+  excluded.
+- `volunteerActivity`; a session is a distinct batch/date pair per volunteer,
+  and assessments are counted from saved assessment records.
+- `attendanceMethod`, `riskRule`, and `calculatedAt` to make the metrics
+  auditable.
+
+These are operational summaries, not causal trends or predictions. The API
+does not return month-over-month changes because the data model has no
+historical enrollment snapshots.
 
 ### `GET /api/admin/export/learners.csv`
-Streams CSV formatted data of learners, attendance percentages, and current literacy milestones.
+Returns a CSV of active learner records and batch names.
 
 ### `GET /api/admin/export/attendance.csv`
 Streams detailed attendance session events formatted for administrative audits.
 
 ---
 
-## 4. AI & Insights Endpoints
+## 4. Consent-Gated AI Assistance
 
-### `GET /api/insights/cohort-risk`
-Calculates server-side statistical drop-out probability across all cohorts using attendance delta, consistency decay, and demographic velocity.
+The fixed-output insight stubs are not mounted. Provider-backed assistance is
+disabled unless `AI_ENABLED=true` and a server-side `OPENAI_API_KEY` is
+configured. Requests require a synchronized `aiConsent` grant for every
+included learner. Consent grants and revocations are append-only events stored
+through the normal sync outbox and are restricted by the volunteer's assigned
+village. A newer revocation blocks subsequent provider requests.
 
-### `POST /api/assessments/ai` (Extension Point Stub)
-Documented hook for future multimodal voice or handwriting recognition AI grading. Currently responds with structured analysis metadata and fallback flags.
+The provider receives only the data needed for the action: current literacy
+level, official assessment skill scores, lesson IDs and verified practice
+scores/status, or anonymized group counts. Learner names, contact information,
+village, database IDs, assessment notes, and raw answer text are excluded.
+Group requests accept at most 20 learner IDs and only a predefined topic; free
+text is not sent to the model. Provider responses are schema-validated and
+lesson recommendations are restricted to published lessons at or below the
+learner's existing level. AI output never writes to official assessment or
+learner records.
+
+All endpoints require `Authorization: Bearer <token>` and return `503` when AI
+is disabled or not configured, `429` when the request limit is reached, and
+`502` when provider output is invalid.
+
+### `POST /api/ai/learners/{learner_id}/analysis`
+Generates a progress summary, evidence-based strengths and practice areas,
+revision activities, volunteer suggestions, and published lesson
+recommendations from actual assessment and lesson records. Returns `422` when
+there is insufficient learning history. Evidence counts are returned separately
+from generated suggestions.
+
+### `POST /api/ai/learners/{learner_id}/assessments/{assessment_id}/feedback`
+Generates simple feedback from the saved skill scores. The assessment must
+belong to the authorized learner. Assessment answers are not stored by the
+current assessment schema, so this endpoint cannot explain a particular
+incorrect answer; it must not claim to have seen one. Official scores and
+computed levels remain unchanged.
+
+### `POST /api/ai/assistant`
+Accepts up to 20 authorized, consented `learnerIds`, a predefined `topic`
+(`letter_recognition`, `everyday_words`, `sentences`, `short_messages`,
+`practical_lists`, or `general_progress`), and a supported `language`
+(`en`, `kn`, or `hi`). Returns a group summary, practical support actions, and
+published lesson IDs. Every learner is authorized and consent-checked before
+records are retrieved for the provider request.
+
+AI-generated language has not been reviewed by literacy educators or
+professional translators. The frontend stores analysis and assessment-feedback
+responses per volunteer for offline viewing; generating new output still
+requires connectivity. Request limiting is in-process and is not shared across
+multiple backend workers.

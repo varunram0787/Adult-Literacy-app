@@ -27,6 +27,16 @@ class SyncCursorTracker(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     current_cursor = Column(Integer, default=0, nullable=False)
 
+class ProcessedSyncOperation(Base):
+    __tablename__ = "processed_sync_operations"
+
+    id = Column(String, primary_key=True)
+    user_id = Column(String, nullable=False, index=True)
+    entity_type = Column(String, nullable=False)
+    entity_id = Column(String, nullable=False)
+    fingerprint = Column(String, nullable=False)
+    processed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
 class Learner(Base):
     __tablename__ = "learners"
 
@@ -99,6 +109,41 @@ class Assessment(Base):
     computed_level = Column(Integer, default=0, nullable=False)
     milestone_unlocked = Column(String, nullable=True)
     notes = Column(Text, nullable=True)
+    created_at = Column(String, nullable=False)
+    updated_at = Column(String, nullable=False)
+    device_id = Column(String, nullable=False)
+    deleted = Column(Boolean, default=False, nullable=False)
+    server_cursor = Column(Integer, default=0, index=True)
+
+class LessonAttempt(Base):
+    __tablename__ = "lesson_attempts"
+
+    id = Column(String, primary_key=True)
+    learner_id = Column(String, nullable=False, index=True)
+    batch_id = Column(String, nullable=False, index=True)
+    lesson_id = Column(String, nullable=False, index=True)
+    submitted_by = Column(String, nullable=False)
+    attempted_at = Column(String, nullable=False)
+    answers_json = Column(Text, nullable=False)
+    score = Column(Integer, nullable=False)
+    total_questions = Column(Integer, nullable=False)
+    passed = Column(Boolean, nullable=False)
+    created_at = Column(String, nullable=False)
+    updated_at = Column(String, nullable=False)
+    device_id = Column(String, nullable=False)
+    deleted = Column(Boolean, default=False, nullable=False)
+    server_cursor = Column(Integer, default=0, index=True)
+
+class AIConsentEvent(Base):
+    __tablename__ = "ai_consent_events"
+
+    id = Column(String, primary_key=True)
+    learner_id = Column(String, nullable=False, index=True)
+    purpose = Column(String, nullable=False)
+    action = Column(String, nullable=False)
+    consent_version = Column(String, nullable=False)
+    consented_by = Column(String, nullable=False, index=True)
+    recorded_at = Column(String, nullable=False)
     created_at = Column(String, nullable=False)
     updated_at = Column(String, nullable=False)
     device_id = Column(String, nullable=False)

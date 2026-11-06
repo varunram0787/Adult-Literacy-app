@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import {
   BarChart,
   Bar,
@@ -16,154 +17,94 @@ import {
   AlertTriangle,
   FolderKanban,
   Download,
-  Brain,
+  ClipboardCheck,
   FileSpreadsheet,
   MapPin,
   TrendingUp,
-  WifiOff
+  WifiOff,
+  GraduationCap,
+  UserRoundCog
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { db } from '../db/db'
-
-interface AnalyticsData {
-  totalLearners: number
-  overallAttendanceRate: number
-  atRiskCount: number
-  totalBatches: number
-  levelFunnel: Array<{ level: string; count: number; name: string }>
-  villageAttendance: Array<{ village: string; rate: number; learners: number }>
-  volunteerActivity: Array<{ volunteer: string; sessions: number; assessments: number }>
-}
-
-interface InsightsData {
-  cohortDropoutProbability: number
-  riskFactors: Array<{ factor: string; impact: string; recommendation: string }>
-  highRiskVillages: string[]
-  modelVersion: string
-}
+import { calculateAnalytics, type AnalyticsData } from '../services/analytics'
 
 export const AdminDashboardPage: React.FC = () => {
   const { t } = useTranslation()
   const { session, isOnline } = useAuth()
 
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
-  const [insights, setInsights] = useState<InsightsData | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState<string | null>(null)
+  const [usingLocalData, setUsingLocalData] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const loadData = async () => {
     setLoading(true)
+    setLoadError(null)
 
     if (isOnline && session?.token) {
       try {
-        const [statsRes, insightsRes] = await Promise.all([
-          fetch('/api/admin/analytics', {
-            headers: { Authorization: `Bearer ${session.token}` }
-          }),
-          fetch('/api/insights/cohort-risk', {
-            headers: { Authorization: `Bearer ${session.token}` }
-          })
-        ])
+        const statsRes = await fetch('/api/admin/analytics', {
+          headers: { Authorization: `Bearer ${session.token}` }
+        })
 
         if (statsRes.ok) {
           const statsData = await statsRes.json()
           setAnalytics(statsData)
-        }
-        if (insightsRes.ok) {
-          const insData = await insightsRes.json()
-          setInsights(insData)
+          setUsingLocalData(false)
+        } else {
+          setAnalytics(null)
+          setUsingLocalData(false)
+          setLoadError('admin.analyticsLoadFailed')
         }
       } catch {
-        // Fallback to local computation
         await computeLocalAnalytics()
+        setUsingLocalData(true)
+        setLoadError('admin.localFallback')
       }
     } else {
-      // Offline fallback: compute directly from Dexie
       await computeLocalAnalytics()
+      setUsingLocalData(true)
     }
 
     setLoading(false)
   }
 
   const computeLocalAnalytics = async () => {
-    const [allLearners, allBatches, allEvents] = await Promise.all([
+    const [allLearners, allBatches, allEvents, allAssessments] = await Promise.all([
       db.learners.filter(l => !l.deleted).toArray(),
       db.batches.filter(b => !b.deleted).toArray(),
-      db.attendanceEvents.filter(a => !a.deleted).toArray()
+      db.attendanceEvents.filter(a => !a.deleted).toArray(),
+      db.assessments.filter(a => !a.deleted).toArray()
     ])
-
-    const totalLearners = allLearners.length
-    const totalBatches = allBatches.length
-
-    // Level progression
-    const levels = [0, 1, 2, 3, 4]
-    const levelFunnel = levels.map(lvl => ({
-      level: `L${lvl}`,
-      name: t(`learners.level${lvl}Short`),
-      count: allLearners.filter(l => l.currentLevel === lvl).length
-    }))
-
-    // Village attendance
-    const villageMap: Record<string, { present: number; total: number; learners: number }> = {}
-    for (const l of allLearners) {
-      if (!villageMap[l.village]) {
-        villageMap[l.village] = { present: 0, total: 0, learners: 0 }
-      }
-      villageMap[l.village].learners++
-    }
-
-    for (const ev of allEvents) {
-      const learner = allLearners.find(l => l.id === ev.learnerId)
-      if (learner && villageMap[learner.village]) {
-        villageMap[learner.village].total++
-        if (ev.status === 'present') villageMap[learner.village].present++
-      }
-    }
-
-    const villageAttendance = Object.entries(villageMap).map(([village, data]) => ({
-      village,
-      learners: data.learners,
-      rate: data.total > 0 ? Math.round((data.present / data.total) * 100) : 85
-    }))
-
-    const totalPresent = allEvents.filter(e => e.status === 'present').length
-    const overallRate = allEvents.length > 0 ? Math.round((totalPresent / allEvents.length) * 100) : 82
-
-    setAnalytics({
-      totalLearners,
-      overallAttendanceRate: overallRate,
-      atRiskCount: Math.max(0, Math.round(totalLearners * 0.12)),
-      totalBatches,
-      levelFunnel,
-      villageAttendance,
-      volunteerActivity: [
-        { volunteer: 'Meera Patel', sessions: 28, assessments: 18 },
-        { volunteer: 'Anil Rao', sessions: 24, assessments: 14 }
-      ]
-    })
-
-    setInsights({
-      cohortDropoutProbability: 14.2,
-      riskFactors: [
-        {
-          factor: 'Consecutive session absences (3+ days)',
-          impact: 'High (+42% drop probability)',
-          recommendation: 'Immediate home visit within 48 hours of 2nd absence'
-        },
-        {
-          factor: 'Agricultural harvest period',
-          impact: 'Moderate (+18% temporary dip)',
-          recommendation: 'Offer flexible evening or weekend makeup sessions'
-        }
-      ],
-      highRiskVillages: ['Shivapura'],
-      modelVersion: 'Offline Local Heuristics'
-    })
+    setAnalytics(calculateAnalytics(
+      allLearners,
+      allBatches,
+      allEvents,
+      allAssessments
+    ))
   }
 
   useEffect(() => {
     loadData()
   }, [isOnline, session])
+
+  const downloadBlob = (content: string, filename: string) => {
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' })
+    const url = window.URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    window.URL.revokeObjectURL(url)
+  }
+
+  const csvCell = (value: string | number | undefined) => {
+    const text = String(value ?? '')
+    const safeText = /^\s*[=+\-@]/.test(text) ? `'${text}` : text
+    return `"${safeText.replace(/"/g, '""')}"`
+  }
 
   const downloadCSV = async (type: 'learners' | 'attendance') => {
     setExporting(type)
@@ -183,36 +124,35 @@ export const AdminDashboardPage: React.FC = () => {
           setExporting(null)
           return
         }
+        throw new Error(t('admin.exportFailed'))
       }
 
       // Offline CSV generator fallback
       if (type === 'learners') {
         const learnersList = await db.learners.filter(l => !l.deleted).toArray()
-        const headers = 'ID,Name,Age,Gender,Village,Language,CurrentLevel,BatchID\n'
-        const rows = learnersList.map(l =>
-          `"${l.id}","${l.name}",${l.age},"${l.gender}","${l.village}","${l.language}",${l.currentLevel},"${l.batchId}"`
-        ).join('\n')
-        const blob = new Blob([headers + rows], { type: 'text/csv' })
-        const url = window.URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `local_learners_${new Date().toISOString().slice(0, 10)}.csv`
-        a.click()
+        const headers = ['ID', 'Name', 'Age', 'Gender', 'Village', 'Language', 'Current Level', 'Batch ID']
+        const rows = learnersList.map(learner => [
+          learner.id, learner.name, learner.age, learner.gender, learner.village,
+          learner.language, learner.currentLevel, learner.batchId
+        ])
+        downloadBlob(
+          [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n'),
+          `local_learners_${new Date().toISOString().slice(0, 10)}.csv`
+        )
       } else {
         const events = await db.attendanceEvents.filter(e => !e.deleted).toArray()
-        const headers = 'ID,LearnerID,BatchID,Date,Status,MarkedBy,Timestamp\n'
-        const rows = events.map(e =>
-          `"${e.id}","${e.learnerId}","${e.batchId}","${e.date}","${e.status}","${e.markedBy}","${e.timestamp}"`
-        ).join('\n')
-        const blob = new Blob([headers + rows], { type: 'text/csv' })
-        const url = window.URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `local_attendance_${new Date().toISOString().slice(0, 10)}.csv`
-        a.click()
+        const headers = ['ID', 'Learner ID', 'Batch ID', 'Date', 'Status', 'Marked By', 'Timestamp']
+        const rows = events.map(event => [
+          event.id, event.learnerId, event.batchId, event.date, event.status,
+          event.markedBy, event.timestamp
+        ])
+        downloadBlob(
+          [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n'),
+          `local_attendance_${new Date().toISOString().slice(0, 10)}.csv`
+        )
       }
-    } catch {
-      alert('Error generating export')
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : t('admin.exportFailed'))
     } finally {
       setExporting(null)
     }
@@ -265,22 +205,50 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {!isOnline && (
+      {usingLocalData && (
         <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
           <WifiOff className="w-4 h-4 shrink-0 text-amber-600" />
-          <span>Viewing cached local metrics. Reconnect to sync with central server database.</span>
+          <span>{t('admin.localDataNotice')}</span>
+        </div>
+      )}
+      {loadError && (
+        <div role="alert" className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+          {t(loadError)}
         </div>
       )}
 
+      <section aria-label={t('admin.roleToolsTitle')} className="grid gap-3 sm:grid-cols-2">
+        <Link
+          to="/learners"
+          className="flex items-start gap-3 rounded-2xl border border-teal-200 bg-white p-4 shadow-xs transition-colors hover:bg-teal-50"
+        >
+          <UserRoundCog className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
+          <span>
+            <span className="block font-bold text-slate-900">{t('admin.manageLearners')}</span>
+            <span className="mt-1 block text-xs text-slate-600">{t('admin.manageLearnersDescription')}</span>
+          </span>
+        </Link>
+        <Link
+          to="/learner-mode"
+          className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-white p-4 shadow-xs transition-colors hover:bg-amber-50"
+        >
+          <GraduationCap className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+          <span>
+            <span className="block font-bold text-slate-900">{t('admin.openLearnerView')}</span>
+            <span className="mt-1 block text-xs text-slate-600">{t('admin.openLearnerViewDescription')}</span>
+          </span>
+        </Link>
+      </section>
+
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-xs font-bold uppercase tracking-wider">{t('admin.totalEnrollment')}</span>
             <Users className="w-5 h-5 text-teal-700" />
           </div>
           <div className="text-2xl sm:text-3xl font-black text-slate-900">
-            {analytics?.totalLearners ?? 0}
+            {analytics ? analytics.totalLearners : '—'}
           </div>
           <span className="text-[11px] text-teal-700 font-semibold mt-1 block">Active across all cohorts</span>
         </div>
@@ -291,9 +259,11 @@ export const AdminDashboardPage: React.FC = () => {
             <CheckSquare className="w-5 h-5 text-emerald-600" />
           </div>
           <div className="text-2xl sm:text-3xl font-black text-slate-900">
-            {analytics?.overallAttendanceRate ?? 0}%
+            {analytics?.overallAttendanceRate == null ? '—' : `${analytics.overallAttendanceRate}%`}
           </div>
-          <span className="text-[11px] text-emerald-700 font-semibold mt-1 block">+4.2% vs last month</span>
+          <span className="text-[11px] text-slate-500 font-semibold mt-1 block">
+            {analytics ? t('admin.attendanceRecords', { count: analytics.attendanceRecords }) : '—'}
+          </span>
         </div>
 
         <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-xs">
@@ -302,9 +272,9 @@ export const AdminDashboardPage: React.FC = () => {
             <AlertTriangle className="w-5 h-5 text-amber-500" />
           </div>
           <div className="text-2xl sm:text-3xl font-black text-amber-600">
-            {analytics?.atRiskCount ?? 0}
+            {analytics ? analytics.atRiskCount : '—'}
           </div>
-          <span className="text-[11px] text-amber-700 font-semibold mt-1 block">Flagged for field follow-up</span>
+          <span className="text-[11px] text-amber-700 font-semibold mt-1 block">{t('admin.riskRuleLabel')}</span>
         </div>
 
         <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-xs">
@@ -313,9 +283,20 @@ export const AdminDashboardPage: React.FC = () => {
             <FolderKanban className="w-5 h-5 text-teal-600" />
           </div>
           <div className="text-2xl sm:text-3xl font-black text-slate-900">
-            {analytics?.totalBatches ?? 0}
+            {analytics ? analytics.totalBatches : '—'}
           </div>
-          <span className="text-[11px] text-slate-500 font-semibold mt-1 block">Rural village classes</span>
+          <span className="text-[11px] text-slate-500 font-semibold mt-1 block">{t('admin.activeBatches')}</span>
+        </div>
+
+        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">{t('admin.assessments')}</span>
+            <ClipboardCheck className="w-5 h-5 text-indigo-600" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-black text-slate-900">
+            {analytics ? analytics.assessmentCount : '—'}
+          </div>
+          <span className="text-[11px] text-slate-500 font-semibold mt-1 block">{t('admin.assessmentsRecorded')}</span>
         </div>
       </div>
 
@@ -379,49 +360,59 @@ export const AdminDashboardPage: React.FC = () => {
             </ResponsiveContainer>
           </div>
         </div>
+
+        <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+          <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+            <FolderKanban className="w-5 h-5 text-teal-700" />
+            <span>{t('admin.batchAttendance')}</span>
+          </h3>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={analytics?.batchAttendance || []} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
+                <XAxis type="number" domain={[0, 100]} unit="%" tick={{ fontSize: 12 }} />
+                <YAxis dataKey="batch" type="category" tick={{ fontSize: 12, fontWeight: 'bold' }} width={110} />
+                <Tooltip
+                  formatter={(value: any) => [value == null ? t('admin.noAttendanceData') : `${value}%`, t('admin.attendanceRate')]}
+                  labelFormatter={(_label: any, items: readonly any[]) =>
+                    items[0]?.payload?.village ?? ''
+                  }
+                  contentStyle={{ borderRadius: '12px', border: '1px solid #e2e8f0' }}
+                />
+                <Bar dataKey="rate" fill="#0d9488" radius={[0, 8, 8, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
       </div>
 
-      {/* Tier 2: Server-Side AI Insights Panel */}
-      <div className="bg-gradient-to-br from-slate-900 to-teal-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-teal-500/20 text-teal-300 flex items-center justify-center shrink-0 border border-teal-500/30">
-              <Brain className="w-7 h-7" />
-            </div>
-            <div>
-              <h3 className="text-lg sm:text-xl font-extrabold">
-                {t('admin.serverInsights')}
-              </h3>
-              <p className="text-xs text-teal-200/80">
-                Post-sync statistical retention scoring • Model: {insights?.modelVersion || 'Scikit-learn Logistic'}
-              </p>
-            </div>
+      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+        <h3 className="font-bold text-slate-900 text-base">{t('admin.volunteerActivity')}</h3>
+        {analytics?.volunteerActivity.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="text-xs uppercase text-slate-500 border-b">
+                <tr>
+                  <th className="py-2 pr-4">{t('admin.volunteer')}</th>
+                  <th className="py-2 px-4">{t('admin.sessions')}</th>
+                  <th className="py-2 pl-4">{t('admin.assessments')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {analytics.volunteerActivity.map(activity => (
+                  <tr key={activity.volunteer} className="border-b last:border-0">
+                    <td className="py-3 pr-4 font-medium">{activity.volunteer}</td>
+                    <td className="py-3 px-4">{activity.sessions}</td>
+                    <td className="py-3 pl-4">{activity.assessments}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-
-          <div className="px-4 py-2 bg-white/10 rounded-2xl border border-white/20 text-center">
-            <span className="text-[10px] uppercase font-bold text-teal-200 block">Cohort Dropout Risk</span>
-            <span className="text-xl font-black text-amber-400">
-              {insights?.cohortDropoutProbability ?? 12.5}%
-            </span>
-          </div>
-        </div>
-
-        {/* Risk factors list */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {(insights?.riskFactors || []).map((rf, idx) => (
-            <div key={idx} className="bg-white/5 border border-white/10 p-4 rounded-2xl space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-sm text-teal-100">{rf.factor}</span>
-                <span className="text-xs font-extrabold text-amber-300 px-2 py-0.5 rounded-full bg-amber-400/20">
-                  {rf.impact}
-                </span>
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                👉 <strong className="text-white">Recommendation:</strong> {rf.recommendation}
-              </p>
-            </div>
-          ))}
-        </div>
+        ) : (
+          <p className="text-sm text-slate-500">{t('admin.noVolunteerActivity')}</p>
+        )}
+        <p className="text-xs text-slate-500">{t('admin.analyticsMethod')}</p>
       </div>
     </div>
   )

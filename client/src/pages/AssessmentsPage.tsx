@@ -115,27 +115,33 @@ export const AssessmentsPage: React.FC = () => {
       syncStatus: 'pending'
     }
 
-    // Save append-only assessment
-    await db.assessments.add(assessment)
-    await db.queueOutbox('assessment', assessment.id, 'create', assessment)
-
     // If level advanced, update learner currentLevel with field timestamp
+    let updatedLearner: Learner | null = null
     if (levelAdvanced) {
       const updatedTimestamps = {
         ...(selectedLearner.fieldTimestamps || {}),
         currentLevel: nowIso
       }
-      const updatedLearner: Learner = {
+      updatedLearner = {
         ...selectedLearner,
         currentLevel: computedLevel,
         updatedAt: nowIso,
         syncStatus: 'pending',
         fieldTimestamps: updatedTimestamps
       }
-      await db.learners.put(updatedLearner)
-      await db.queueOutbox('learner', updatedLearner.id, 'update', updatedLearner)
+    }
 
-      setLearners(prev => prev.map(l => l.id === updatedLearner.id ? updatedLearner : l))
+    await db.transaction('rw', db.assessments, db.learners, db.outbox, async () => {
+      await db.assessments.add(assessment)
+      await db.outbox.add(db.createOutboxItem('assessment', assessment.id, 'create', assessment))
+      if (updatedLearner) {
+        await db.learners.put(updatedLearner)
+        await db.outbox.add(db.createOutboxItem('learner', updatedLearner.id, 'update', updatedLearner))
+      }
+    })
+
+    if (updatedLearner) {
+      setLearners(prev => prev.map(l => l.id === updatedLearner?.id ? updatedLearner : l))
       setUnlockedMilestone(milestoneName || 'New Milestone')
     }
 

@@ -115,8 +115,7 @@ export const OutreachPage: React.FC = () => {
       syncStatus: 'pending'
     }
 
-    await db.outreachLogs.add(log)
-    await db.queueOutbox('outreachLog', log.id, 'create', log)
+    await db.writeWithOutbox(db.outreachLogs, 'outreachLog', 'create', log, 'add')
 
     await loadData()
     setSaving(false)

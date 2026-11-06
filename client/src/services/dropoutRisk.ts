@@ -25,16 +25,30 @@ export function evaluateDropoutRisk(
   // 1. Resolve append-only attendance events to get latest status per date
   const latestByDate = new Map<string, AttendanceEvent>()
   for (const ev of eventsForLearner) {
-    if (ev.deleted) continue
+    if (ev.deleted || ev.batchId !== _learner.batchId) continue
     const existing = latestByDate.get(ev.date)
-    if (!existing || new Date(ev.timestamp).getTime() > new Date(existing.timestamp).getTime()) {
+    const parsedEventTimestamp = Date.parse(ev.timestamp)
+    const parsedExistingTimestamp = existing
+      ? Date.parse(existing.timestamp)
+      : Number.NEGATIVE_INFINITY
+    const eventTimestamp = Number.isNaN(parsedEventTimestamp)
+      ? Number.NEGATIVE_INFINITY
+      : parsedEventTimestamp
+    const existingTimestamp = Number.isNaN(parsedExistingTimestamp)
+      ? Number.NEGATIVE_INFINITY
+      : parsedExistingTimestamp
+    if (
+      !existing ||
+      eventTimestamp > existingTimestamp ||
+      (eventTimestamp === existingTimestamp && ev.id.localeCompare(existing.id) > 0)
+    ) {
       latestByDate.set(ev.date, ev)
     }
   }
 
   // 2. Identify all session dates held for this batch up to the reference date
   const sortedSessions = [...new Set(batchSessionDates)]
-    .filter(d => d <= refDateStr)
+    .filter(d => d <= refDateStr && d >= _learner.createdAt.slice(0, 10))
     .sort((a, b) => a.localeCompare(b)) // ascending
 
   const totalRecordedSessions = sortedSessions.length
@@ -69,8 +83,8 @@ export function evaluateDropoutRisk(
 
   // 4. Calculate attendance rate in last 14 days
   const refTime = new Date(refDateStr + 'T23:59:59Z').getTime()
-  const fourteenDaysAgoStr = new Date(refTime - 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  const sevenDaysAgoStr = new Date(refTime - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const fourteenDaysAgoStr = new Date(refTime - 13 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const sevenDaysAgoStr = new Date(refTime - 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
   const sessionsLast14Days = sortedSessions.filter(d => d >= fourteenDaysAgoStr && d <= refDateStr)
   let present14Days = 0

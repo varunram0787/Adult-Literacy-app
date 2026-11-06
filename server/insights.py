@@ -5,8 +5,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from database import get_db
 import models
+import auth
 
-router = APIRouter(tags=["insights"])
+router = APIRouter(
+    tags=["insights"],
+    dependencies=[Depends(auth.require_admin)]
+)
 
 class AICohortInsights(BaseModel):
     cohortDropoutProbability: float

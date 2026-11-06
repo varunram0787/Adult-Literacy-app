@@ -5,6 +5,9 @@ import type {
   Batch,
   AttendanceEvent,
   Assessment,
+  LessonAttempt,
+  AIConsentEvent,
+  AIResponseCache,
   OutreachLog,
   OutboxItem,
   MetaItem
@@ -15,6 +18,9 @@ export class LiteracyDatabase extends Dexie {
   batches!: Table<Batch, string>
   attendanceEvents!: Table<AttendanceEvent, string>
   assessments!: Table<Assessment, string>
+  lessonAttempts!: Table<LessonAttempt, string>
+  aiConsentEvents!: Table<AIConsentEvent, string>
+  aiResponseCache!: Table<AIResponseCache, string>
   outreachLogs!: Table<OutreachLog, string>
   outbox!: Table<OutboxItem, string>
   meta!: Table<MetaItem, string>
@@ -30,6 +36,15 @@ export class LiteracyDatabase extends Dexie {
       outreachLogs: 'id, learnerId, outcome, syncStatus',
       outbox: 'id, entityType, entityId, operation, clientTimestamp',
       meta: 'key'
+    })
+
+    this.version(2).stores({
+      lessonAttempts: 'id, learnerId, batchId, lessonId, attemptedAt, passed, syncStatus'
+    })
+
+    this.version(3).stores({
+      aiConsentEvents: 'id, learnerId, action, recordedAt, syncStatus',
+      aiResponseCache: 'id, userId, learnerId, requestType, sourceId, cachedAt'
     })
   }
 
@@ -55,7 +70,16 @@ export class LiteracyDatabase extends Dexie {
     operation: OutboxItem['operation'],
     payload: any
   ): Promise<void> {
-    const outboxItem: OutboxItem = {
+    await this.outbox.add(this.createOutboxItem(entityType, entityId, operation, payload))
+  }
+
+  createOutboxItem(
+    entityType: OutboxItem['entityType'],
+    entityId: string,
+    operation: OutboxItem['operation'],
+    payload: any
+  ): OutboxItem {
+    return {
       id: uuidv4(),
       entityType,
       entityId,
@@ -64,7 +88,39 @@ export class LiteracyDatabase extends Dexie {
       clientTimestamp: new Date().toISOString(),
       retryCount: 0
     }
-    await this.outbox.add(outboxItem)
+  }
+
+  async writeWithOutbox<T extends { id: string }>(
+    table: Table<T, string>,
+    entityType: OutboxItem['entityType'],
+    operation: OutboxItem['operation'],
+    record: T,
+    mode: 'add' | 'put' = 'put'
+  ): Promise<void> {
+    const outboxItem = this.createOutboxItem(entityType, record.id, operation, record)
+    await this.transaction('rw', table, this.outbox, async () => {
+      if (mode === 'add') {
+        await table.add(record)
+      } else {
+        await table.put(record)
+      }
+      await this.outbox.add(outboxItem)
+    })
+  }
+
+  async writeManyWithOutbox<T extends { id: string }>(
+    table: Table<T, string>,
+    entityType: OutboxItem['entityType'],
+    records: T[]
+  ): Promise<void> {
+    if (records.length === 0) return
+    const outboxItems = records.map(record =>
+      this.createOutboxItem(entityType, record.id, 'create', record)
+    )
+    await this.transaction('rw', table, this.outbox, async () => {
+      await table.bulkAdd(records)
+      await this.outbox.bulkAdd(outboxItems)
+    })
   }
 }
 

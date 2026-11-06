@@ -4,6 +4,7 @@ import type { User, CachedCredential } from '../types'
 
 const OFFLINE_CREDENTIAL_PREFIX = 'cached_cred_'
 const ACTIVE_SESSION_KEY = 'active_session'
+const LAST_USER_ID_KEY = 'last_user_id'
 const SESSION_EXPIRY_DAYS = 7
 
 export interface AuthSession {
@@ -47,10 +48,47 @@ export async function cacheVolunteerCredential(
  * Save active session to Dexie meta
  */
 export async function saveActiveSession(session: AuthSession): Promise<void> {
-  await db.meta.put({
-    key: ACTIVE_SESSION_KEY,
-    value: session
-  })
+  const previousUser = await db.meta.get(LAST_USER_ID_KEY)
+  if (previousUser?.value && previousUser.value !== session.user.id) {
+    if (await db.outbox.count() > 0) {
+      throw new Error('auth.pendingChangesBeforeAccountSwitch')
+    }
+
+    await db.transaction(
+      'rw',
+      [
+        db.learners,
+        db.batches,
+        db.attendanceEvents,
+        db.assessments,
+        db.lessonAttempts,
+        db.aiConsentEvents,
+        db.aiResponseCache,
+        db.outreachLogs,
+        db.meta
+      ],
+      async () => {
+        await Promise.all([
+          db.learners.clear(),
+          db.batches.clear(),
+          db.attendanceEvents.clear(),
+          db.assessments.clear(),
+          db.lessonAttempts.clear(),
+          db.aiConsentEvents.clear(),
+          db.aiResponseCache.clear(),
+          db.outreachLogs.clear(),
+          db.meta.delete('lastServerCursor'),
+          db.meta.delete('lastSyncTime'),
+          db.meta.delete('syncError')
+        ])
+      }
+    )
+  }
+
+  await db.meta.bulkPut([
+    { key: LAST_USER_ID_KEY, value: session.user.id },
+    { key: ACTIVE_SESSION_KEY, value: session }
+  ])
 }
 
 /**
@@ -65,6 +103,10 @@ export async function getActiveSession(): Promise<AuthSession | null> {
     await clearActiveSession()
     return null
   }
+  const previousUser = await db.meta.get(LAST_USER_ID_KEY)
+  if (!previousUser?.value) {
+    await db.meta.put({ key: LAST_USER_ID_KEY, value: session.user.id })
+  }
   return session
 }
 
@@ -72,6 +114,11 @@ export async function getActiveSession(): Promise<AuthSession | null> {
  * Clear active session on logout
  */
 export async function clearActiveSession(): Promise<void> {
+  const active = await db.meta.get(ACTIVE_SESSION_KEY)
+  if (active?.value) {
+    const session = active.value as AuthSession
+    await db.meta.put({ key: LAST_USER_ID_KEY, value: session.user.id })
+  }
   await db.meta.delete(ACTIVE_SESSION_KEY)
 }
 
@@ -116,8 +163,17 @@ export async function authenticateOffline(
     expiresAt: cached.sessionExpiresAt
   }
 
-  await saveActiveSession(session)
-  return { success: true, session }
+  try {
+    await saveActiveSession(session)
+    return { success: true, session }
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error
+        ? error.message
+        : 'Unable to switch accounts safely'
+    }
+  }
 }
 
 /**
@@ -144,15 +200,23 @@ export async function login(
         const expiresAt = Date.now() + SESSION_EXPIRY_DAYS * 24 * 60 * 60 * 1000
 
         // Securely cache hashed credential in IndexedDB for subsequent offline logins
-        await cacheVolunteerCredential(username, password, user, token)
-
         const session: AuthSession = {
           user,
           token,
           isOfflineSession: false,
           expiresAt
         }
-        await saveActiveSession(session)
+        await cacheVolunteerCredential(username, password, user, token)
+        try {
+          await saveActiveSession(session)
+        } catch (error) {
+          return {
+            success: false,
+            error: error instanceof Error
+              ? error.message
+              : 'Unable to switch accounts safely'
+          }
+        }
         return { success: true, session }
       } else {
         const errData = await response.json().catch(() => ({}))

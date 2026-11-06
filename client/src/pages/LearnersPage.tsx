@@ -173,7 +173,7 @@ export const LearnersPage: React.FC = () => {
         age: validData.age,
         gender: validData.gender,
         village: validData.village,
-        phone: validData.phone || undefined,
+        phone: validData.phone || '',
         language: validData.language,
         batchId: validData.batchId,
         updatedAt: nowIso,
@@ -181,8 +181,7 @@ export const LearnersPage: React.FC = () => {
         fieldTimestamps
       }
 
-      await db.learners.put(updatedLearner)
-      await db.queueOutbox('learner', updatedLearner.id, 'update', updatedLearner)
+      await db.writeWithOutbox(db.learners, 'learner', 'update', updatedLearner)
     } else {
       // Register New Learner with UUID v4
       const newLearner: Learner = {
@@ -214,8 +213,7 @@ export const LearnersPage: React.FC = () => {
         }
       }
 
-      await db.learners.add(newLearner)
-      await db.queueOutbox('learner', newLearner.id, 'create', newLearner)
+      await db.writeWithOutbox(db.learners, 'learner', 'create', newLearner, 'add')
     }
 
     setModalOpen(false)
@@ -237,8 +235,7 @@ export const LearnersPage: React.FC = () => {
       syncStatus: 'pending'
     }
 
-    await db.learners.put(softDeleted)
-    await db.queueOutbox('learner', learner.id, 'delete', softDeleted)
+    await db.writeWithOutbox(db.learners, 'learner', 'delete', softDeleted)
     await loadData()
 
     if (navigator.onLine) {
