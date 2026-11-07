@@ -12,6 +12,7 @@ export const LoginScreen: React.FC = () => {
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [selectedDemoRole, setSelectedDemoRole] = useState<'volunteer' | 'admin' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -30,11 +31,28 @@ export const LoginScreen: React.FC = () => {
       const res = await login(username, password)
       if (!res.success) {
         setError(res.error || 'auth.invalidCredentials')
+      } else {
+        const destination = username.trim().toLowerCase() === 'admin@literacy.org'
+          ? '/admin'
+          : '/batches'
+        navigate(destination, { replace: true })
       }
     } catch {
       setError('auth.invalidCredentials')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const fillDemo = (role: 'volunteer' | 'admin') => {
+    setSelectedDemoRole(role)
+    setError(null)
+    if (role === 'volunteer') {
+      setUsername('volunteer1@literacy.org')
+      setPassword('Password123!')
+    } else {
+      setUsername('admin@literacy.org')
+      setPassword('AdminPass123!')
     }
   }
 
@@ -92,7 +110,12 @@ export const LoginScreen: React.FC = () => {
                 type="text"
                 required
                 value={username}
-                onChange={e => setUsername(e.target.value)}
+                onChange={e => {
+                  const value = e.target.value
+                  setUsername(value)
+                  if (value.trim().toLowerCase() === 'volunteer1@literacy.org') setSelectedDemoRole('volunteer')
+                  if (value.trim().toLowerCase() === 'admin@literacy.org') setSelectedDemoRole('admin')
+                }}
                 className="w-full pl-11 pr-4 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 text-slate-900 text-base focus:bg-white focus:ring-2 focus:ring-teal-600 focus:border-teal-600 transition-all"
                 placeholder="name@example.com"
               />
@@ -139,6 +162,30 @@ export const LoginScreen: React.FC = () => {
           >
             {t('auth.continueAsGuest')}
           </Link>
+        </div>
+        {/* Quick Demo Credentials */}
+        <div className="mt-6 pt-5 border-t border-slate-200">
+          <p className="text-xs text-slate-500 font-medium text-center mb-2.5">
+            Quick fill demo credentials:
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => fillDemo('volunteer')}
+              aria-pressed={selectedDemoRole === 'volunteer'}
+              className={`touch-target py-2 px-3 text-xs font-semibold rounded-lg border transition-all ${selectedDemoRole === 'volunteer' ? 'bg-teal-700 text-white border-teal-700 shadow-sm' : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'}`}
+            >
+              Demo Volunteer
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemo('admin')}
+              aria-pressed={selectedDemoRole === 'admin'}
+              className={`touch-target py-2 px-3 text-xs font-semibold rounded-lg border transition-all ${selectedDemoRole === 'admin' ? 'bg-teal-700 text-white border-teal-700 shadow-sm' : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'}`}
+            >
+              Demo Admin
+            </button>
+          </div>
         </div>
       </div>
 
