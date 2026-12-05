@@ -13,9 +13,10 @@ The "Adult Literacy Program Registration and Progress Tracker" is an **Offline-F
    - Accesses centralized analytics, monitors batch progression, village-level literacy rates, dropout alerts, and volunteer activity.
    - Uses online server metrics when connected and computes transparent summaries from locally stored records when offline.
 3. **Adult Learner**:
-   - Hands-on interaction via volunteer's phone.
-   - Uses localized lessons and audio-assisted (Web Speech API) practice in English, Kannada, or Hindi.
-   - Does not have a login or credentials.
+   - Signs in to a separate, large-text learner home in English or Kannada.
+   - Sees their own literacy level, assigned batch, learning topics, and upcoming recurring class dates and times.
+   - Learner home data is cached in IndexedDB for offline viewing. Learners do not use the volunteer/admin sync endpoints.
+   - The learner home includes an Assignments tab showing stored dates, deadlines, state, and progress; development demo login includes a sample in-progress assignment. Volunteer assignment creation and learner answer submission are not implemented yet.
 
 ---
 
@@ -27,6 +28,7 @@ The "Adult Literacy Program Registration and Progress Tracker" is an **Offline-F
 - `attendanceEvents`: **Append-only** attendance events. Each attendance mark generates a new event record `(learnerId, batchId, date, status, markedBy, timestamp)`. Latest event per `(learnerId, date)` defines the active status.
 - `assessments`: **Append-only** evaluations spanning 5 core literacy pillars (Letter Recognition, Word Reading, Sentence Reading, Basic Writing, Numeracy).
 - `lessonAttempts`: **Append-only** answers and progress for the published lesson knowledge checks; pass scores are verified by the server.
+- `learnerAssignments`: Per-learner assignment dates, deadline, status, and question progress returned by the learner home endpoint.
 - `aiConsentEvents`: **Append-only** grants/revocations for consent-gated AI assistance, synchronized with the same outbox and cursor.
 - `aiResponseCache`: Per-volunteer on-device cache for AI analysis and assessment feedback; never synchronized.
 - `outreachLogs`: **Append-only** logs of volunteer home visits, calls, and WhatsApp check-ins for learners flagged at risk of dropping out.

@@ -48,6 +48,7 @@ class UserResponse(BaseModel):
     fullName: str
     role: str
     assignedVillage: Optional[str] = None
+    learnerId: Optional[str] = None
 
 class TokenResponse(BaseModel):
     access_token: str

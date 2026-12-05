@@ -7,7 +7,7 @@ import { LanguageSelector } from '../components/LanguageSelector'
 
 export const LoginScreen: React.FC = () => {
   const { t } = useTranslation()
-  const { login, isOnline, user } = useAuth()
+  const { login, loginDemoLearner, isOnline, user } = useAuth()
   const navigate = useNavigate()
 
   const [username, setUsername] = useState('')
@@ -18,7 +18,7 @@ export const LoginScreen: React.FC = () => {
 
   useEffect(() => {
     if (user) {
-      navigate(user.role === 'admin' ? '/admin' : '/batches', { replace: true })
+      navigate(user.role === 'admin' ? '/admin' : user.role === 'learner' ? '/learner' : '/batches', { replace: true })
     }
   }, [navigate, user])
 
@@ -31,17 +31,20 @@ export const LoginScreen: React.FC = () => {
       const res = await login(username, password)
       if (!res.success) {
         setError(res.error || 'auth.invalidCredentials')
-      } else {
-        const destination = username.trim().toLowerCase() === 'admin@literacy.org'
-          ? '/admin'
-          : '/batches'
-        navigate(destination, { replace: true })
       }
     } catch {
       setError('auth.invalidCredentials')
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleDemoLearner = async () => {
+    setError(null)
+    setLoading(true)
+    const result = await loginDemoLearner()
+    if (!result.success) setError(result.error || 'auth.demoLearnerUnavailable')
+    setLoading(false)
   }
 
   const fillDemo = (role: 'volunteer' | 'admin') => {
@@ -185,6 +188,16 @@ export const LoginScreen: React.FC = () => {
             >
               Demo Admin
             </button>
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                onClick={handleDemoLearner}
+                disabled={loading}
+                className="touch-target col-span-2 py-2 px-3 text-sm font-semibold rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+              >
+                Demo Learner
+              </button>
+            )}
           </div>
         </div>
       </div>

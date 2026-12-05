@@ -17,8 +17,9 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     full_name = Column(String, nullable=False)
-    role = Column(String, default="volunteer", nullable=False) # 'volunteer' | 'admin'
+    role = Column(String, default="volunteer", nullable=False) # 'volunteer' | 'admin' | 'learner'
     assigned_village = Column(String, nullable=True)
+    learner_id = Column(String, nullable=True, unique=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 class SyncCursorTracker(Base):
@@ -65,12 +66,29 @@ class Batch(Base):
     village = Column(String, nullable=False)
     volunteer_id = Column(String, nullable=False)
     schedule_description = Column(String, default="", nullable=False)
+    schedule_days = Column(Text, default="[]", nullable=False)
+    start_time = Column(String, nullable=True)
+    end_time = Column(String, nullable=True)
     created_at = Column(String, nullable=False)
     updated_at = Column(String, nullable=False)
     device_id = Column(String, nullable=False)
     deleted = Column(Boolean, default=False, nullable=False)
     field_timestamps = Column(Text, default="{}", nullable=False)
     server_cursor = Column(Integer, default=0, index=True)
+
+class LearnerAssignment(Base):
+    __tablename__ = "learner_assignments"
+
+    id = Column(String, primary_key=True)
+    learner_id = Column(String, nullable=False, index=True)
+    title = Column(String, nullable=False)
+    assigned_at = Column(String, nullable=False)
+    deadline = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="assigned")
+    completed_questions = Column(Integer, nullable=False, default=0)
+    total_questions = Column(Integer, nullable=False)
+    created_at = Column(String, nullable=False)
+    updated_at = Column(String, nullable=False)
 
 class AttendanceEvent(Base):
     __tablename__ = "attendance_events"

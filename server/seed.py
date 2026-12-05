@@ -78,18 +78,21 @@ def seed_database(replace_existing: bool = False):
     # 2. Seed 3 Batches
     now_iso = datetime.utcnow().isoformat()
     batches_data = [
-        ("batch-shivapura-1", "Shivapura Morning Batch", "Shivapura", "Mon - Fri 9:00 AM - 10:30 AM"),
-        ("batch-hulikal-2", "Hulikal Women Literacy Cohort", "Hulikal", "Mon - Sat 11:00 AM - 12:30 PM"),
-        ("batch-rampur-3", "Rampur Evening Class", "Rampur", "Tue - Sat 5:30 PM - 7:00 PM")
+        ("batch-shivapura-1", "Shivapura Morning Batch", "Shivapura", "Mon - Fri 9:00 AM - 10:30 AM", [1, 2, 3, 4, 5], "09:00", "10:30"),
+        ("batch-hulikal-2", "Hulikal Women Literacy Cohort", "Hulikal", "Mon - Sat 11:00 AM - 12:30 PM", [1, 2, 3, 4, 5, 6], "11:00", "12:30"),
+        ("batch-rampur-3", "Rampur Evening Class", "Rampur", "Tue - Sat 5:30 PM - 7:00 PM", [2, 3, 4, 5, 6], "17:30", "19:00")
     ]
     batch_objs = []
-    for b_id, name, vil, sched in batches_data:
+    for b_id, name, vil, sched, days, start_time, end_time in batches_data:
         b = models.Batch(
             id=b_id,
             name=name,
             village=vil,
             volunteer_id=volunteer.id,
             schedule_description=sched,
+            schedule_days=json.dumps(days),
+            start_time=start_time,
+            end_time=end_time,
             created_at=now_iso,
             updated_at=now_iso,
             device_id="seed-device",

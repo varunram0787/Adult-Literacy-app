@@ -6,6 +6,10 @@ An **offline-first Progressive Web App (PWA)** built for field volunteers conduc
 > **Current status:** This repository implements learner registration, attendance,
 > micro-assessments, outreach records, offline storage/synchronization, admin
 > reporting, five offline-first lessons, and consent-gated OpenAI assistance.
+> Learners now have a separate sign-in and a simple bilingual home screen with
+> their assigned class schedule and upcoming recurring sessions. This learner
+> view is an initial feature; volunteer assignment creation, learner quiz
+> submission, and account provisioning are not yet implemented.
 > AI support is disabled unless explicitly configured and never runs offline.
 > The starter curriculum contains five localized lessons (one per literacy
 > level); it is not an externally reviewed or comprehensive curriculum. Admin metrics use
@@ -63,6 +67,11 @@ An **offline-first Progressive Web App (PWA)** built for field volunteers conduc
      Previously generated learner results are cached per volunteer on-device.
 9. **Multilingual from Day One (i18n)**:
    - Complete `react-i18next` translations for **English**, **Kannada (ಕನ್ನಡ)**, and **Hindi (हिन्दी)**.
+10. **Learner Sign-In & Home Screen**:
+   - Learner accounts open a separate, large-text English/Kannada screen with the learner's class, literacy level, learning topics, and next five scheduled classes.
+   - The learner's home details are saved in IndexedDB for offline viewing after the first successful online load; an authenticated learner can sign in offline after first logging in online on that device.
+   - A one-tap Demo Learner button is available in local development only.
+   - A learner-only Assignments tab displays assigned date, deadline, status, and remaining question progress with a bar. Demo Learner has a sample in-progress assignment.
 
 ---
 
@@ -176,7 +185,7 @@ Open your browser at `http://localhost:5173/`.
 
 ## 👥 User Accounts
 
-There is no public sign-up flow. User accounts must be provisioned by an administrator.
+There is no public sign-up flow. Volunteer and admin accounts must be provisioned by an administrator. Learner users must be linked to a learner profile by a trusted operator; an account-provisioning screen is not available yet.
 The login screen also offers guest access to the static learner audio practice
 only. Guest access does not expose learner records, admin tools, lessons tied to
 learner progress, or server synchronization, and does not save practice results.
@@ -192,8 +201,11 @@ development database only:
 These are public demo credentials, not secure production accounts. Never use
 them with real learner data or in a production deployment. The screenshot's
 second credentialed role is a **Field Volunteer**, not a learner account.
-Learners currently have no login credentials; they can use the limited
-local-only guest practice or the volunteer-controlled learner view.
+Learners can use their linked account to open their own class and schedule. A
+development-only Demo Learner button creates a local demo account on demand and
+requires a seeded learner profile. The learner Assignments tab displays stored
+assignment status and progress. Volunteer assignment creation and learner quiz
+submission are not available yet. Guest practice remains available.
 
 ---
 

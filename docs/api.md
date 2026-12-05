@@ -8,7 +8,8 @@
 ## 1. Authentication Endpoints
 
 ### `POST /api/auth/login`
-Authenticates a volunteer or admin user online.
+Authenticates a volunteer, admin, or linked learner account online. Learner
+responses include `learnerId`; account provisioning remains an operator task.
 - **Request Body**:
   ```json
   {
@@ -36,6 +37,27 @@ Authenticates a volunteer or admin user online.
 Returns current authenticated user.
 - **Headers**: `Authorization: Bearer <token>`
 - **Response**: User object with roles and permissions.
+
+### `POST /api/auth/demo-learner`
+Development-only one-tap login for the first active learner profile. The
+endpoint returns 404 unless `APP_ENV=development`. It creates a learner user
+with a randomly generated, unusable password and returns a short-lived bearer
+token; it does not expose a reusable demo password.
+
+### `GET /api/learner/home`
+Returns the authenticated learner's own profile, assigned batch, next five
+recurring class sessions, and assignment summaries. Each assignment includes
+its title, assigned date, deadline, state, and completed/total question counts.
+Requires a learner account linked through `users.learner_id`. Session dates are
+generated in the `Asia/Kolkata` timezone. The client caches this response in
+IndexedDB for offline viewing. In development, Demo Learner creates one sample
+in-progress assignment when none exists. Learners do not receive access to the
+volunteer/admin sync API. Volunteer assignment creation and learner answer
+submission are not implemented yet.
+
+Batch sync payloads may include `scheduleDays` (ISO weekdays 1=Monday through
+7=Sunday), `startTime`, and `endTime` (`HH:MM`). These optional fields support
+upcoming learner sessions; existing `scheduleDescription` remains supported.
 
 ---
 

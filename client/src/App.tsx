@@ -10,6 +10,7 @@ import { AttendancePage } from './pages/AttendancePage'
 import { AssessmentsPage } from './pages/AssessmentsPage'
 import { OutreachPage } from './pages/OutreachPage'
 import { LearnerAudioPage } from './pages/LearnerAudioPage'
+import { LearnerDashboardPage } from './pages/LearnerDashboardPage'
 import { AdminDashboardPage } from './pages/AdminDashboardPage'
 import type { User } from './types'
 
@@ -40,7 +41,11 @@ const ProtectedRoute: React.FC<{
   }
 
   if (requiredRole && user.role !== requiredRole) {
-    return <Navigate to="/batches" replace />
+    return <Navigate to={user.role === 'learner' ? '/learner' : '/batches'} replace />
+  }
+
+  if (!requiredRole && user.role === 'learner') {
+    return <Navigate to="/learner" replace />
   }
 
   return <>{children}</>
@@ -53,6 +58,7 @@ export const App: React.FC = () => {
         <Routes>
           <Route path="/login" element={<LoginScreen />} />
           <Route path="/guest" element={<GuestPracticePage />} />
+          <Route path="/learner" element={<ProtectedRoute requiredRole="learner"><LearnerDashboardPage /></ProtectedRoute>} />
 
           <Route
             path="/"

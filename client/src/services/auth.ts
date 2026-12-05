@@ -15,7 +15,7 @@ export interface AuthSession {
 }
 
 /**
- * Cache volunteer's hashed credentials and user profile in Dexie meta
+ * Cache a user's hashed credentials and profile in Dexie meta
  * using Web Crypto PBKDF2 with salt.
  */
 export async function cacheVolunteerCredential(
@@ -79,7 +79,8 @@ export async function saveActiveSession(session: AuthSession): Promise<void> {
           db.outreachLogs.clear(),
           db.meta.delete('lastServerCursor'),
           db.meta.delete('lastSyncTime'),
-          db.meta.delete('syncError')
+          db.meta.delete('syncError'),
+          db.meta.where('key').startsWith('learner_home_').delete()
         ])
       }
     )
@@ -232,4 +233,27 @@ export async function login(
 
   // Fallback to offline authentication
   return authenticateOffline(username, password)
+}
+
+export async function loginDemoLearner(): Promise<{ success: boolean; session?: AuthSession; error?: string }> {
+  if (!navigator.onLine) {
+    return { success: false, error: 'auth.demoLearnerNeedsInternet' }
+  }
+  try {
+    const response = await fetch('/api/auth/demo-learner', { method: 'POST' })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      return { success: false, error: data.detail || 'auth.demoLearnerUnavailable' }
+    }
+    const session: AuthSession = {
+      user: data.user as User,
+      token: data.access_token as string,
+      isOfflineSession: false,
+      expiresAt: Date.now() + SESSION_EXPIRY_DAYS * 24 * 60 * 60 * 1000
+    }
+    await saveActiveSession(session)
+    return { success: true, session }
+  } catch {
+    return { success: false, error: 'auth.demoLearnerUnavailable' }
+  }
 }

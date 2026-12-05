@@ -7,6 +7,13 @@ prototype with passing unit/API tests, but it has unresolved privacy, data
 integrity, migration, and operational risks. Phase completion labels in prior
 reports do not match the implementation currently present in this worktree.
 
+The learner sign-in and schedule screen is an initial feature. It adds a
+development-only demo login and offline caching of the learner's own home
+response. Production account provisioning, learner assignment delivery and
+learner quiz submission, and real-device offline validation remain
+unimplemented. The learner Assignments tab currently reads stored assignment
+summaries; only the development demo path creates a sample assignment.
+
 ## Phase 5 follow-up
 
 The findings below are a historical Phase 6 baseline and predate the Phase 3–5

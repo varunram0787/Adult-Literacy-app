@@ -3,6 +3,7 @@ import type { User } from '../types'
 import {
   type AuthSession,
   login as authLogin,
+  loginDemoLearner as authLoginDemoLearner,
   getActiveSession,
   clearActiveSession
 } from '../services/auth'
@@ -16,6 +17,7 @@ interface AuthContextType {
   loading: boolean
   isOnline: boolean
   login: (username: string, password: string) => Promise<{ success: boolean; error?: string }>
+  loginDemoLearner: () => Promise<{ success: boolean; error?: string }>
   logout: () => Promise<void>
 }
 
@@ -65,6 +67,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: false, error: result.error || 'auth.invalidCredentials' }
   }
 
+  const loginDemoLearner = async () => {
+    const result = await authLoginDemoLearner()
+    if (result.success && result.session) {
+      setSession(result.session)
+      return { success: true }
+    }
+    return { success: false, error: result.error || 'auth.demoLearnerUnavailable' }
+  }
+
   const logout = async () => {
     if ((await syncManager.getSyncStatus()).state === 'syncing') {
       throw new Error('auth.waitForSyncBeforeLogout')
@@ -84,6 +95,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         isOnline,
         login,
+        loginDemoLearner,
         logout
       }}
     >

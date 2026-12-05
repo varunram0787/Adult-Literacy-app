@@ -1,6 +1,7 @@
 import json
 import hashlib
 import logging
+import re
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -60,7 +61,33 @@ class BatchPayload(SyncPayload):
     village: str = Field(min_length=1, max_length=200)
     volunteerId: str = Field(min_length=1)
     scheduleDescription: str = Field(max_length=500)
+    scheduleDays: Optional[List[StrictInt]] = None
+    startTime: Optional[str] = None
+    endTime: Optional[str] = None
     fieldTimestamps: Dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("scheduleDays")
+    @classmethod
+    def validate_schedule_days(cls, value):
+        if value is not None and (len(set(value)) != len(value) or any(day < 1 or day > 7 for day in value)):
+            raise ValueError("Schedule days must be unique ISO weekdays from 1 to 7")
+        return value
+
+    @field_validator("startTime", "endTime")
+    @classmethod
+    def validate_schedule_time(cls, value):
+        if value is not None and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+            raise ValueError("Schedule time must use 24-hour HH:MM format")
+        return value
+
+    @model_validator(mode="after")
+    def validate_schedule_range(self):
+        has_schedule = bool(self.scheduleDays or self.startTime or self.endTime)
+        if has_schedule and not (self.scheduleDays and self.startTime and self.endTime):
+            raise ValueError("Recurring schedules need class days, start time, and end time")
+        if self.startTime and self.endTime and self.endTime <= self.startTime:
+            raise ValueError("Class end time must be later than its start time")
+        return self
 
 class AttendancePayload(SyncPayload):
     learnerId: str = Field(min_length=1)
@@ -369,7 +396,10 @@ def merge_batch(existing: models.Batch, payload: Dict[str, Any], cursor: int):
     client_field_map = {
         "name": "name",
         "village": "village",
-        "schedule_description": "scheduleDescription"
+        "schedule_description": "scheduleDescription",
+        "schedule_days": "scheduleDays",
+        "start_time": "startTime",
+        "end_time": "endTime",
     }
 
     for db_col, client_key in client_field_map.items():
@@ -380,7 +410,10 @@ def merge_batch(existing: models.Batch, payload: Dict[str, Any], cursor: int):
         t_inc = incoming_ts.get(client_key) or payload.get("updatedAt")
 
         if _timestamp_ms(t_inc) > _timestamp_ms(t_db):
-            setattr(existing, db_col, payload[client_key])
+            value = payload[client_key]
+            if db_col == "schedule_days":
+                value = json.dumps(value or [])
+            setattr(existing, db_col, value)
             merged_ts[client_key] = t_inc
 
     if (
@@ -507,11 +540,14 @@ def _apply_push_item(
                 village=payload["village"],
                 volunteer_id=payload["volunteerId"],
                 schedule_description=payload["scheduleDescription"],
+                schedule_days=json.dumps(payload.get("scheduleDays") or []),
+                start_time=payload.get("startTime"),
+                end_time=payload.get("endTime"),
                 created_at=payload["createdAt"],
                 updated_at=payload["updatedAt"],
                 device_id=record_device_id,
                 deleted=payload["deleted"],
-                field_timestamps=json.dumps(payload["fieldTimestamps"]),
+                field_timestamps=json.dumps(payload.get("fieldTimestamps") or {}),
                 server_cursor=cursor
             ))
         return
@@ -640,6 +676,10 @@ def push_changes(
             continue
         try:
             payload = payload_model.model_validate(item.payload).model_dump()
+            if item.entityType == "batch":
+                for optional_field in ("scheduleDays", "startTime", "endTime"):
+                    if optional_field not in item.payload:
+                        payload.pop(optional_field, None)
             if item.entityType == "lessonAttempt":
                 score, total_questions, passed = grade_lesson_attempt(
                     payload["lessonId"], payload["answers"]
@@ -890,6 +930,9 @@ def pull_changes(
             "village": b.village,
             "volunteerId": b.volunteer_id,
             "scheduleDescription": b.schedule_description,
+            "scheduleDays": json.loads(b.schedule_days or "[]"),
+            "startTime": b.start_time,
+            "endTime": b.end_time,
             "createdAt": b.created_at,
             "updatedAt": b.updated_at,
             "deviceId": b.device_id,

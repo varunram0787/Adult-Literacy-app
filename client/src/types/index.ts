@@ -31,6 +31,9 @@ export interface Batch extends BaseEntity {
   village: string
   volunteerId: string
   scheduleDescription: string
+  scheduleDays?: number[]
+  startTime?: string | null
+  endTime?: string | null
   fieldTimestamps: Record<string, string>
 }
 
@@ -163,8 +166,9 @@ export interface User {
   id: string
   email: string
   fullName: string
-  role: 'volunteer' | 'admin'
+  role: 'volunteer' | 'admin' | 'learner'
   assignedVillage?: string
+  learnerId?: string
 }
 
 export interface CachedCredential {

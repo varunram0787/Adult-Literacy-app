@@ -21,6 +21,9 @@ export const BatchesPage: React.FC = () => {
   const [name, setName] = useState('')
   const [village, setVillage] = useState(user?.assignedVillage || '')
   const [schedule, setSchedule] = useState('')
+  const [scheduleDays, setScheduleDays] = useState<number[]>([])
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [formError, setFormError] = useState('')
 
   const loadBatches = async () => {
@@ -47,6 +50,9 @@ export const BatchesPage: React.FC = () => {
     setName('')
     setVillage(user?.assignedVillage || '')
     setSchedule('')
+    setScheduleDays([])
+    setStartTime('')
+    setEndTime('')
     setFormError('')
     setModalOpen(true)
   }
@@ -56,6 +62,9 @@ export const BatchesPage: React.FC = () => {
     setName(batch.name)
     setVillage(batch.village)
     setSchedule(batch.scheduleDescription)
+    setScheduleDays(batch.scheduleDays || [])
+    setStartTime(batch.startTime || '')
+    setEndTime(batch.endTime || '')
     setFormError('')
     setModalOpen(true)
   }
@@ -66,9 +75,16 @@ export const BatchesPage: React.FC = () => {
       setFormError('Please fill in both name and village')
       return
     }
+    if ((scheduleDays.length || startTime || endTime) && (!scheduleDays.length || !startTime || !endTime)) {
+      setFormError(t('batches.completeRecurringSchedule'))
+      return
+    }
 
     const deviceId = await db.getDeviceId()
     const nowIso = new Date().toISOString()
+    const scheduleText = schedule.trim() || (scheduleDays.length
+      ? `${scheduleDays.map(day => t(`batches.weekdays.${day}`)).join(', ')} ${startTime}–${endTime}`
+      : '')
 
     if (editingBatch) {
       // Update batch with field-level timestamps
@@ -77,13 +93,19 @@ export const BatchesPage: React.FC = () => {
       }
       if (name !== editingBatch.name) updatedFields.name = nowIso
       if (village !== editingBatch.village) updatedFields.village = nowIso
-      if (schedule !== editingBatch.scheduleDescription) updatedFields.scheduleDescription = nowIso
+      if (scheduleText !== editingBatch.scheduleDescription) updatedFields.scheduleDescription = nowIso
+      if (JSON.stringify(scheduleDays) !== JSON.stringify(editingBatch.scheduleDays || [])) updatedFields.scheduleDays = nowIso
+      if (startTime !== (editingBatch.startTime || '')) updatedFields.startTime = nowIso
+      if (endTime !== (editingBatch.endTime || '')) updatedFields.endTime = nowIso
 
       const updatedBatch: Batch = {
         ...editingBatch,
         name: name.trim(),
         village: village.trim(),
-        scheduleDescription: schedule.trim(),
+        scheduleDescription: scheduleText,
+        scheduleDays,
+        startTime: startTime || null,
+        endTime: endTime || null,
         updatedAt: nowIso,
         syncStatus: 'pending',
         fieldTimestamps: updatedFields
@@ -97,7 +119,10 @@ export const BatchesPage: React.FC = () => {
         name: name.trim(),
         village: village.trim(),
         volunteerId: user?.id || 'volunteer-local',
-        scheduleDescription: schedule.trim() || 'Daily 10:00 AM',
+        scheduleDescription: scheduleText || 'Daily 10:00 AM',
+        scheduleDays,
+        startTime: startTime || null,
+        endTime: endTime || null,
         createdAt: nowIso,
         updatedAt: nowIso,
         deviceId,
@@ -106,7 +131,8 @@ export const BatchesPage: React.FC = () => {
         fieldTimestamps: {
           name: nowIso,
           village: nowIso,
-          scheduleDescription: nowIso
+          scheduleDescription: nowIso,
+          ...(scheduleDays.length ? { scheduleDays: nowIso, startTime: nowIso, endTime: nowIso } : {})
         }
       }
 
@@ -309,6 +335,27 @@ export const BatchesPage: React.FC = () => {
                   placeholder={t('batches.schedulePlaceholder')}
                   className="w-full px-3.5 py-2.5 min-h-[48px] rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-600 focus:border-teal-600"
                 />
+              </div>
+
+              <fieldset className="space-y-2">
+                <legend className="block text-xs font-bold text-slate-700 uppercase tracking-wider">{t('batches.recurringDays')} ({t('common.optional')})</legend>
+                <div className="flex flex-wrap gap-2">
+                  {[1, 2, 3, 4, 5, 6, 7].map(day => (
+                    <label key={day} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-medium text-slate-700">
+                      <input type="checkbox" checked={scheduleDays.includes(day)} onChange={() => setScheduleDays(current => current.includes(day) ? current.filter(value => value !== day) : [...current, day].sort())} />
+                      {t(`batches.weekdays.${day}`)}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-bold text-slate-700">{t('batches.startTime')}
+                  <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className="mt-1 w-full px-3.5 py-2.5 min-h-[48px] rounded-xl border border-slate-300 text-sm" />
+                </label>
+                <label className="block text-xs font-bold text-slate-700">{t('batches.endTime')}
+                  <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className="mt-1 w-full px-3.5 py-2.5 min-h-[48px] rounded-xl border border-slate-300 text-sm" />
+                </label>
               </div>
 
               <div className="pt-3 flex items-center justify-end gap-2">
