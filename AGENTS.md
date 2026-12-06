@@ -241,7 +241,8 @@ Do not assume these are solved:
 - No login throttling or token revocation.
 - No admin account-provisioning UI/API.
 - No learner account-provisioning UI/API; learner users must be linked by a trusted operator.
-- No volunteer assignment-creation or learner quiz-submission workflow; the learner Assignments tab displays stored assignment summaries and the development demo sample.
+- Volunteer/admin quiz publishing requires an online connection; learner questions and drafts are cached locally, and completed offline submissions queue in IndexedDB until connectivity returns.
+- Assignment offline submission has not been validated across browser restarts or multiple devices.
 - No foreign-key constraints.
 - Client-controlled official attribution and assessment level/milestone fields.
 - Volunteer batch form can queue permanently rejected out-of-village changes.

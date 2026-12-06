@@ -16,6 +16,7 @@ import auth
 from sync import router as sync_router
 from analytics import router as analytics_router
 from ai_routes import router as ai_router
+from assignments import router as assignments_router
 
 environment = os.environ.get("APP_ENV", "development").lower()
 
@@ -74,6 +75,7 @@ async def disable_api_response_caching(request, call_next):
 app.include_router(sync_router)
 app.include_router(analytics_router)
 app.include_router(ai_router)
+app.include_router(assignments_router)
 
 @app.get("/api/health")
 def health_check():
@@ -260,6 +262,9 @@ def learner_home(
             "status": assignment.status,
             "completedQuestions": assignment.completed_questions,
             "totalQuestions": assignment.total_questions,
+            "score": assignment.score,
+            "questions": [{"id": question["id"], "prompt": question["prompt"], "options": question["options"]}
+                for question in json.loads(assignment.questions_json or "[]")],
         } for assignment in assignments],
         "serverTime": datetime.now(timezone.utc).isoformat(),
     }

@@ -12,7 +12,8 @@ import {
   BarChart3,
   Brain,
   LogOut,
-  UserCheck
+  UserCheck,
+  ClipboardList
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { SyncStatusBadge } from './SyncStatusBadge'
@@ -38,6 +39,7 @@ export const Layout: React.FC = () => {
     { to: '/learners', label: t('nav.learners'), icon: Users },
     { to: '/attendance', label: t('nav.attendance'), icon: CheckSquare },
     { to: '/assessments', label: t('nav.assessments'), icon: Award },
+    { to: '/assignments', label: t('nav.assignments'), icon: ClipboardList },
     { to: '/lessons', label: t('nav.lessons'), icon: BookOpen },
     { to: '/ai-support', label: t('nav.aiSupport'), icon: Brain },
     { to: '/outreach', label: t('nav.outreach'), icon: AlertTriangle },

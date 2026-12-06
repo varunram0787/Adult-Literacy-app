@@ -283,3 +283,12 @@ storage, or verify a production recovery point. The backup/restore tool
 supports file-backed SQLite only. Production backup retention, access control,
 off-host storage, and recovery drills remain deployment responsibilities; the
 overall production-readiness status is still **not ready for deployment**.
+# Assignment workflow status
+
+Assignment creation, learner quiz delivery, server-side scoring, and scoped CSV
+exports are implemented. Publishing requires connectivity. Learners can cache
+questions, save answer drafts locally, and queue completed submissions for a
+later retry. The queued submission path has not been validated through browser
+restarts, multiple devices, or real-device connectivity changes. Treat quiz
+results as development functionality until those checks and the broader
+production readiness items in this report are addressed.

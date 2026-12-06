@@ -7,9 +7,12 @@ An **offline-first Progressive Web App (PWA)** built for field volunteers conduc
 > micro-assessments, outreach records, offline storage/synchronization, admin
 > reporting, five offline-first lessons, and consent-gated OpenAI assistance.
 > Learners now have a separate sign-in and a simple bilingual home screen with
-> their assigned class schedule and upcoming recurring sessions. This learner
-> view is an initial feature; volunteer assignment creation, learner quiz
-> submission, and account provisioning are not yet implemented.
+> their assigned class schedule, upcoming recurring sessions, and assigned
+> multiple-choice quizzes. Volunteers/admins can publish a batch quiz and export
+> server-scored results; learners can answer from cached quiz content and queue
+> completed submissions while offline. Learner account provisioning remains an
+> operator task. Offline submission recovery has not been validated across
+> devices or browser restarts.
 > AI support is disabled unless explicitly configured and never runs offline.
 > The starter curriculum contains five localized lessons (one per literacy
 > level); it is not an externally reviewed or comprehensive curriculum. Admin metrics use

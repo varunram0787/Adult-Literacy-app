@@ -156,3 +156,18 @@ batch/date is used. Previous fixed-output AI insight stubs are not mounted.
   AI cannot explain a specific incorrect response.
 - The per-user rate limit is process-local; it is not a shared limiter for
   multiple backend workers.
+# Assignment workflow
+
+Volunteers and admins publish a multiple-choice quiz to a batch through the
+authenticated assignments API. The backend selects active learners, creates
+one assignment row per learner, stores the answer key server-side, and groups
+those rows under one assignment ID. Volunteer access is restricted to the
+volunteer's assigned village. The learner home response includes question
+prompts and options but omits correct answers. Submission scores are computed
+and saved by the server; result CSVs are scoped to the caller's role.
+
+Learner answer drafts and offline completed submissions are stored in the
+learner-specific IndexedDB metadata namespace. Queued submissions are sent on
+the next learner home load while online and removed only after a successful API
+response. Quiz publishing is online-only. Browser restart, multi-device
+conflict, and real-device offline recovery have not yet been validated.

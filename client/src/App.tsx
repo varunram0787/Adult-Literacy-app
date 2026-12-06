@@ -12,6 +12,7 @@ import { OutreachPage } from './pages/OutreachPage'
 import { LearnerAudioPage } from './pages/LearnerAudioPage'
 import { LearnerDashboardPage } from './pages/LearnerDashboardPage'
 import { AdminDashboardPage } from './pages/AdminDashboardPage'
+import { AssignmentsPage } from './pages/AssignmentsPage'
 import type { User } from './types'
 
 const LessonsPage = lazy(() => import('./pages/LessonsPage'))
@@ -73,6 +74,7 @@ export const App: React.FC = () => {
             <Route path="learners" element={<LearnersPage />} />
             <Route path="attendance" element={<AttendancePage />} />
             <Route path="assessments" element={<AssessmentsPage />} />
+            <Route path="assignments" element={<AssignmentsPage />} />
             <Route
               path="lessons"
               element={(

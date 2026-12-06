@@ -20,6 +20,8 @@ interface LearnerAssignment {
   status: 'assigned' | 'in_progress' | 'completed'
   completedQuestions: number
   totalQuestions: number
+  score?: number | null
+  questions?: Array<{ id: string; prompt: string; options: string[] }>
 }
 
 export const LearnerDashboardPage: React.FC = () => {
@@ -29,6 +31,9 @@ export const LearnerDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeTab, setActiveTab] = useState<'home' | 'assignments'>('home')
+  const [answers, setAnswers] = useState<Record<string, Record<string, number>>>({})
+  const [openAssignment, setOpenAssignment] = useState<string | null>(null)
+  const [submissionMessage, setSubmissionMessage] = useState('')
 
   useEffect(() => {
     let active = true
@@ -41,6 +46,23 @@ export const LearnerDashboardPage: React.FC = () => {
       const cacheKey = `learner_home_${user.learnerId}`
       try {
         if (!isOnline) throw new Error('offline')
+        const savedDrafts = await db.meta.where('key').startsWith(`learner_quiz_draft_${user.learnerId}_`).toArray()
+        if (active) setAnswers(Object.fromEntries(savedDrafts.map(draft => [String(draft.key).split('_').slice(4).join('_'), draft.value])))
+        const pendingDrafts = await db.meta.where('key').startsWith(`learner_quiz_submission_${user.learnerId}_`).toArray()
+        for (const draft of pendingDrafts) {
+          const parts = String(draft.key).split('_')
+          const assignmentId = parts.slice(4).join('_')
+          try {
+            const sent = await fetch(`/api/assignments/${assignmentId}/submit`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json', ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}) },
+              body: JSON.stringify({ answers: draft.value })
+            })
+            if (sent.ok) {
+              await db.meta.delete(draft.key)
+              await db.meta.delete(`learner_quiz_draft_${user.learnerId}_${assignmentId}`)
+            }
+          } catch { /* preserve the local draft for the next connection */ }
+        }
         const response = await fetch('/api/learner/home', {
           headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {}
         })
@@ -59,6 +81,43 @@ export const LearnerDashboardPage: React.FC = () => {
     void load()
     return () => { active = false }
   }, [isOnline, session?.token, user?.learnerId])
+
+  const chooseAnswer = async (assignmentId: string, questionId: string, optionIndex: number) => {
+    const next = { ...(answers[assignmentId] || {}), [questionId]: optionIndex }
+    setAnswers(current => ({ ...current, [assignmentId]: next }))
+    if (user?.learnerId) await db.meta.put({ key: `learner_quiz_draft_${user.learnerId}_${assignmentId}`, value: next })
+  }
+  const submitQuiz = async (assignment: LearnerAssignment) => {
+    if (!user?.learnerId || !assignment.questions?.length) return
+    const currentAnswers = answers[assignment.id] || {}
+    if (assignment.questions.some(question => currentAnswers[question.id] === undefined)) {
+      setSubmissionMessage(t('learnerHome.answerAll'))
+      return
+    }
+    const draftKey = `learner_quiz_draft_${user.learnerId}_${assignment.id}`
+    const submissionKey = `learner_quiz_submission_${user.learnerId}_${assignment.id}`
+    await db.meta.put({ key: draftKey, value: currentAnswers })
+    if (!isOnline || !session?.token) {
+      await db.meta.put({ key: submissionKey, value: currentAnswers })
+      setSubmissionMessage(t('learnerHome.savedOffline'))
+      return
+    }
+    try {
+      const response = await fetch(`/api/assignments/${assignment.id}/submit`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
+        body: JSON.stringify({ answers: currentAnswers })
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.detail || t('learnerHome.submitError'))
+      await db.meta.delete(submissionKey)
+      await db.meta.delete(draftKey)
+      setSubmissionMessage(t('learnerHome.scoreResult', { score: result.score, total: result.totalQuestions }))
+      const refreshed = await fetch('/api/learner/home', { headers: { Authorization: `Bearer ${session.token}` } })
+      if (refreshed.ok) { const data = await refreshed.json() as LearnerHomeData; await db.meta.put({ key: `learner_home_${user.learnerId}`, value: data }); setHome(data) }
+    } catch (cause) {
+      setSubmissionMessage(cause instanceof Error ? cause.message : t('learnerHome.savedOffline'))
+    }
+  }
 
   const setLanguage = (language: 'en' | 'kn') => { void i18n.changeLanguage(language) }
   const speak = (text: string) => {
@@ -169,18 +228,20 @@ export const LearnerDashboardPage: React.FC = () => {
 
           {activeTab === 'assignments' && <section className="rounded-2xl border border-amber-200 bg-white p-5 sm:p-6">
             <h1 className="text-2xl font-extrabold">{t('learnerHome.assignmentsTitle')}</h1>
+            {submissionMessage && <p role="status" className="mt-3 rounded-xl bg-teal-50 p-3 font-semibold text-teal-900">{submissionMessage}</p>}
             {(home.assignments || []).length === 0 ? (
               <p className="mt-4 rounded-xl bg-amber-50 p-4 text-lg text-slate-700">{t('learnerHome.noAssignments')}</p>
             ) : (
               <ul className="mt-4 space-y-4">
                 {(home.assignments || []).map(assignment => {
                   const total = Math.max(0, assignment.totalQuestions)
-                  const completed = total ? Math.min(total, Math.max(0, assignment.completedQuestions)) : 0
+                  const localAnswers = answers[assignment.id] || {}
+                  const completed = total ? Math.min(total, Math.max(assignment.completedQuestions, Object.keys(localAnswers).length)) : 0
                   const completedPercent = total ? Math.round(completed * 100 / total) : 0
                   const remainingPercent = 100 - completedPercent
                   const isCompleted = assignment.status === 'completed'
                   const isOverdue = !isCompleted && new Date(assignment.deadline).getTime() < Date.now()
-                  const status = isOverdue ? 'overdue' : assignment.status
+                  const status = isOverdue ? 'overdue' : completed > 0 && assignment.status === 'assigned' ? 'in_progress' : assignment.status
                   const showProgress = !isCompleted && (assignment.status === 'in_progress' || completed > 0)
                   return <li key={assignment.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -201,6 +262,11 @@ export const LearnerDashboardPage: React.FC = () => {
                       <div role="progressbar" aria-label={t('learnerHome.assignmentProgress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={completedPercent} aria-valuetext={t('learnerHome.remaining', { percent: remainingPercent })} className="h-4 overflow-hidden rounded-full bg-slate-200">
                         <div className="h-full rounded-full bg-teal-700 transition-all" style={{ width: `${completedPercent}%` }} />
                       </div>
+                    </div>}
+                    {isCompleted && assignment.score !== null && assignment.score !== undefined && <p className="mt-3 font-bold">{t('learnerHome.scoreResult', { score: assignment.score, total })}</p>}
+                    {assignment.questions?.length && !isCompleted && <div className="mt-4">
+                      <button type="button" onClick={() => setOpenAssignment(openAssignment === assignment.id ? null : assignment.id)} className="min-h-11 rounded-xl bg-teal-800 px-4 py-2 font-bold text-white">{openAssignment === assignment.id ? t('learnerHome.hideQuiz') : t('learnerHome.startQuiz')}</button>
+                      {openAssignment === assignment.id && <div className="mt-4 space-y-4">{assignment.questions.map((question, questionIndex) => <fieldset key={question.id} className="rounded-xl border border-slate-200 p-4"><legend className="px-1 font-bold">{questionIndex + 1}. {question.prompt}</legend><div className="mt-2 grid gap-2">{question.options.map((option, optionIndex) => <label key={optionIndex} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg bg-slate-50 p-3"><input type="radio" name={`${assignment.id}-${question.id}`} checked={answers[assignment.id]?.[question.id] === optionIndex} onChange={() => void chooseAnswer(assignment.id, question.id, optionIndex)} className="h-5 w-5 accent-teal-800" /><span className="text-lg">{option}</span></label>)}</div></fieldset>)}<button type="button" onClick={() => void submitQuiz(assignment)} className="min-h-12 rounded-xl bg-amber-500 px-5 font-extrabold text-slate-950">{isOnline ? t('learnerHome.submitQuiz') : t('learnerHome.saveForSync')}</button></div>}
                     </div>}
                   </li>
                 })}

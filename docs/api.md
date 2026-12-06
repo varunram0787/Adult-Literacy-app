@@ -261,3 +261,26 @@ professional translators. The frontend stores analysis and assessment-feedback
 responses per volunteer for offline viewing; generating new output still
 requires connectivity. Request limiting is in-process and is not shared across
 multiple backend workers.
+# Assignment delivery
+
+- `POST /api/assignments` — authenticated volunteer or admin publishes a quiz
+  to active learners in a batch. Volunteers are restricted to their assigned
+  village. The request contains `title`, `batchId`, `deadline` (`YYYY-MM-DD`),
+  and `questions` with a `prompt`, 2–6 `options`, and zero-based
+  `correctOption`. The API creates a learner-specific assignment row for every
+  active learner in that batch.
+- `GET /api/assignments` — returns assignments in the caller's scope with batch,
+  recipient, and submission counts.
+- `GET /api/assignments/{groupId}/export.csv` — exports learner status and
+  server-calculated scores; admin scope is program-wide and volunteer scope is
+  village-limited.
+- `POST /api/assignments/{assignmentId}/submit` — learner account submits an
+  answer map keyed by question ID. The server checks learner ownership, answer
+  completeness, deadline, and calculates the score. Correct answers are not
+  returned by the learner home API.
+
+Migration `0005_assignment_delivery_and_scores.sql` must be applied with
+`python migrate.py` before starting the updated API. Quiz publication needs a
+connection. Learner quiz content is returned with `/api/learner/home`; local
+answer drafts and queued complete submissions are held in IndexedDB, with queued
+submissions retried when the learner reconnects.

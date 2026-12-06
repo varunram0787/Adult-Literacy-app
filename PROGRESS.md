@@ -83,3 +83,17 @@ large tasks, add a detailed report under `docs/progress/` and link it here.
 **Results:** Source and documentation changes are in place. Existing database records were not modified. Backend startup requires applying migration `0004` first.
 
 **Next steps:** Run `python migrate.py` from `server/` and restart the API. The learner view can display stored assignments, but volunteer assignment creation and learner quiz submission remain future work.
+
+## 2026-12-06 — Add quiz assignment, learner submission, and score export
+
+**Status:** Completed
+
+**Summary:** Added a volunteer/admin Assignments page to compose multiple-choice questions, select a batch and deadline, review, and confirm publishing. The backend assigns one quiz record to each active learner in that batch, checks village scope for volunteers, hides the answer key from learner responses, validates learner ownership and submissions, and computes scores server-side. Learners can open questions from their Assignments tab, save drafts and completed submissions locally, and retry queued submissions when the learner home loads online. Admins and volunteers can download a CSV with learner statuses and scores within their authorized scope. Existing admin and volunteer pages and workflows were not otherwise changed. Assignment publishing is online-only.
+
+**Files changed:** `AGENTS.md`, `README.md`, `PROGRESS.md`, `client/src/App.tsx`, `client/src/components/Layout.tsx`, `client/src/i18n/locales/en.json`, `client/src/i18n/locales/kn.json`, `client/src/pages/AssignmentsPage.tsx`, `client/src/pages/LearnerDashboardPage.tsx`, `docs/api.md`, `docs/architecture.md`, `docs/production-readiness.md`, `server/assignments.py`, `server/main.py`, `server/migrations/0005_assignment_delivery_and_scores.sql`, `server/models.py`.
+
+**Checks run:** Not run — the user requested implementation, not test/build verification; migration `0005` was not applied to the existing local database.
+
+**Results:** Implementation and documentation are in place. Existing local database and Python cache artifacts were not deliberately modified. The updated API requires running `python migrate.py` before startup.
+
+**Next steps:** Apply migration `0005` using the project's backup/data-safety process, restart the API and frontend, then verify publishing, learner submission, and role-scoped CSV export against a disposable database. Validate offline retry across browser restarts and devices before relying on it operationally.
