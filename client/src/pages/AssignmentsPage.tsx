@@ -20,7 +20,7 @@ export const AssignmentsPage: React.FC = () => {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const headers = session?.token ? { Authorization: `Bearer ${session.token}` } : {}
+  const headers: Record<string, string> = session?.token ? { Authorization: `Bearer ${session.token}` } : {}
 
   const load = async () => {
     const cached = await db.batches.filter(batch => !batch.deleted).toArray()

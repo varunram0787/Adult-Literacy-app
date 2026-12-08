@@ -26,7 +26,7 @@
     "logout": "Log out"
   },
   "auth": {
-    "loginTitle": "Volunteer & Admin Login",
+    "loginTitle": "Volunteer, Admin & Learner Login",
     "loginSubtitle": "Field login works completely offline after your first sync",
     "emailOrUsername": "Email or Username",
     "password": "Password",

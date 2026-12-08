@@ -307,3 +307,16 @@ scratch storage. Configure a persistent PostgreSQL database through
 migrations to that database before API traffic, and use synthetic data only
 until the production security and recovery gaps are addressed. Vercel Services
 are currently documented as beta; confirm availability for the chosen team.
+
+## Demo deployment hardening (2026-12-08)
+
+The backend accepts managed PostgreSQL URLs through Psycopg 3, but hosted
+PostgreSQL has not been exercised by this project. The tracked local SQLite
+database and Python bytecode are being removed from the current Git deployment
+tree and ignored for future changes; this does not erase older copies from Git
+history. Demo seeding now requires environment-provided passwords and creates a
+linked learner demo account. The browser no longer ships quick-fill demo
+passwords. Seed only a brand-new disposable hosted database with synthetic
+records. A Vercel preview remains unverified until a persistent database is
+created, migrations and seed are run there, and a preview is checked. Do not
+use real learner information.

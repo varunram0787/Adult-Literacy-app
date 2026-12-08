@@ -7,9 +7,23 @@ import models
 import auth
 from migrate import run_migrations
 
+
+def _demo_password(variable_name: str) -> str:
+    value = os.environ.get(variable_name, "")
+    byte_length = len(value.encode("utf-8"))
+    if len(value) < 12 or byte_length > 72:
+        raise RuntimeError(
+            f"Set {variable_name} to a unique demo password of 12–72 UTF-8 bytes."
+        )
+    return value
+
 def seed_database(replace_existing: bool = False):
     if os.environ.get("APP_ENV", "development").lower() == "production":
         raise RuntimeError("Demo seeding is disabled when APP_ENV=production")
+
+    admin_password = _demo_password("DEMO_ADMIN_PASSWORD")
+    volunteer_password = _demo_password("DEMO_VOLUNTEER_PASSWORD")
+    learner_password = _demo_password("DEMO_LEARNER_PASSWORD")
 
     run_migrations(engine)
     db = SessionLocal()
@@ -21,6 +35,7 @@ def seed_database(replace_existing: bool = False):
         models.Batch,
         models.AttendanceEvent,
         models.Assessment,
+        models.LearnerAssignment,
         models.LessonAttempt,
         models.AIConsentEvent,
         models.OutreachLog,
@@ -39,6 +54,7 @@ def seed_database(replace_existing: bool = False):
     # Clear existing data to ensure clean seed state
     db.query(models.AttendanceEvent).delete()
     db.query(models.Assessment).delete()
+    db.query(models.LearnerAssignment).delete()
     db.query(models.LessonAttempt).delete()
     db.query(models.AIConsentEvent).delete()
     db.query(models.OutreachLog).delete()
@@ -58,7 +74,7 @@ def seed_database(replace_existing: bool = False):
     volunteer = models.User(
         id=str(uuid.uuid4()),
         email="volunteer1@literacy.org",
-        hashed_password=auth.hash_password("Password123!"),
+        hashed_password=auth.hash_password(volunteer_password),
         full_name="Meera Patel",
         role="volunteer",
         assigned_village="Shivapura"
@@ -66,7 +82,7 @@ def seed_database(replace_existing: bool = False):
     admin = models.User(
         id=str(uuid.uuid4()),
         email="admin@literacy.org",
-        hashed_password=auth.hash_password("AdminPass123!"),
+        hashed_password=auth.hash_password(admin_password),
         full_name="Dr. Arvind Hegde",
         role="admin",
         assigned_village=None
@@ -184,6 +200,19 @@ def seed_database(replace_existing: bool = False):
         db.add(l)
     db.commit()
     print("Seeded 40 Learners across batches with literacy levels.")
+
+    demo_learner = learner_objs[0]
+    db.add(models.User(
+        id=str(uuid.uuid4()),
+        email="learner1@literacy.org",
+        hashed_password=auth.hash_password(learner_password),
+        full_name=demo_learner.name,
+        role="learner",
+        assigned_village=None,
+        learner_id=demo_learner.id,
+    ))
+    db.commit()
+    print("Created the synthetic learner demo account with an environment-provided password.")
 
     # 4. Generate 30 Days of Attendance Events
     # Dates: last 30 calendar days (excluding Sundays)

@@ -134,6 +134,8 @@ cd server
 python migrate.py
 
 # 4. Seed demo data only in a new/disposable development database.
+# First set DEMO_ADMIN_PASSWORD, DEMO_VOLUNTEER_PASSWORD, and
+# DEMO_LEARNER_PASSWORD in your shell. Each must be 12–72 UTF-8 bytes.
 python seed.py
 
 # 5. Start the FastAPI server
@@ -193,22 +195,21 @@ The login screen also offers guest access to the static learner audio practice
 only. Guest access does not expose learner records, admin tools, lessons tied to
 learner progress, or server synchronization, and does not save practice results.
 
-The following demo accounts are created by `server/seed.py` in a disposable
-development database only:
+`server/seed.py` creates synthetic demo accounts only in a new/disposable
+database. Passwords come from `DEMO_ADMIN_PASSWORD`,
+`DEMO_VOLUNTEER_PASSWORD`, and `DEMO_LEARNER_PASSWORD`; no default passwords
+are committed. The seeded usernames are:
 
-| Role | Username / email | Password | Access |
+| Role | Username / email | Access |
 | --- | --- | --- | --- |
-| Admin Supervisor | `admin@literacy.org` | `AdminPass123!` | Admin dashboard and program data |
-| Field Volunteer | `volunteer1@literacy.org` | `Password123!` | Volunteer workflows for Shivapura |
+| Admin Supervisor | `admin@literacy.org` | Admin dashboard and program data |
+| Field Volunteer | `volunteer1@literacy.org` | Volunteer workflows for Shivapura |
+| Adult Learner | `learner1@literacy.org` | Learner home and quizzes for the first synthetic learner |
 
-These are public demo credentials, not secure production accounts. Never use
-them with real learner data or in a production deployment. The screenshot's
-second credentialed role is a **Field Volunteer**, not a learner account.
-Learners can use their linked account to open their own class and schedule. A
-development-only Demo Learner button creates a local demo account on demand and
-requires a seeded learner profile. The learner Assignments tab displays stored
-assignment status and progress. Volunteer assignment creation and learner quiz
-submission are not available yet. Guest practice remains available.
+Use unique demo passwords for a presentation deployment, and use synthetic
+data only. The one-click Demo Learner button is available only in local
+development; the deployed learner signs in with the seeded username and
+password chosen at seed time. Guest audio practice remains available.
 
 ---
 
@@ -298,7 +299,7 @@ replicas against a local SQLite file.
 | --- | --- | --- |
 | `JWT_SECRET_KEY` | Required; minimum 32 characters | Signs API tokens. Use a unique secret manager value; never commit it. |
 | `FRONTEND_ORIGINS` | Localhost origins by default | Comma-separated exact browser origins allowed by CORS. |
-| `DATABASE_URL` | `sqlite:///./literacy.db` | SQLAlchemy database URL. A production database other than SQLite has not been verified. |
+| `DATABASE_URL` | `sqlite:///./literacy.db` | SQLAlchemy URL. PostgreSQL URLs use Psycopg 3; hosted PostgreSQL has not yet been verified by this project. |
 | `APP_ENV` | `development` | Set to `production` for a deployment environment. |
 | `DB_BACKUP_DIR` | `<database directory>/backups` | Optional SQLite backup location. Prefer a restricted, encrypted, off-host location. |
 | `ALLOW_DESTRUCTIVE_SEED` | Unset | Only set to `true` for a disposable database when intentionally replacing demo data. |
@@ -306,6 +307,32 @@ replicas against a local SQLite file.
 | `OPENAI_API_KEY` | Required only when AI is enabled | Server-only OpenAI API credential; never expose to the frontend. |
 | `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI Chat Completions model used by the backend. |
 | `AI_REQUESTS_PER_HOUR` | `20` | Per-user in-process request limit; shared across replicas only when a shared limiter is added. |
+
+### Vercel demo deployment (synthetic data only)
+
+The root `vercel.json` routes the Vite frontend at `/` and FastAPI under
+`/api/*`. The API runs as a Vercel Function, so use persistent hosted
+PostgreSQL instead of the local SQLite file. Vercel Services may need to be
+enabled for your team. Do not use real learner records.
+
+1. Create an empty PostgreSQL database and use its pooled connection URL. The
+   backend accepts `postgresql://` and `postgres://` URLs and configures
+   Psycopg 3 automatically.
+2. In Vercel, configure `APP_ENV=production`, `DATABASE_URL`, a private
+   `JWT_SECRET_KEY` (at least 32 characters), and `FRONTEND_ORIGINS` set to the
+   exact HTTPS production site origin. Keep `AI_ENABLED=false`.
+3. From a trusted local terminal, set the same database URL and JWT key, set
+   `APP_ENV=development`, and set unique `DEMO_ADMIN_PASSWORD`,
+   `DEMO_VOLUNTEER_PASSWORD`, and `DEMO_LEARNER_PASSWORD` values. Run
+   `python migrate.py`, then `python seed.py` against the **empty demo database**.
+   Never set `ALLOW_DESTRUCTIVE_SEED` for this workflow.
+4. Push the commit and deploy the `main` branch. Check `/api/health`, sign in
+   with the seeded accounts, then create a quiz as a volunteer and submit it
+   from the learner account.
+
+This is only a synthetic-data project demo route. Hosted Postgres and Vercel
+function behavior have not yet been validated; the app is not cleared for real
+learner records or production program use.
 
 ### Deployment architecture recommendation
 

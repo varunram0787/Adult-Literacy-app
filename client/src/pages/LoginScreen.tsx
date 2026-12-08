@@ -12,7 +12,6 @@ export const LoginScreen: React.FC = () => {
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [selectedDemoRole, setSelectedDemoRole] = useState<'volunteer' | 'admin' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -45,18 +44,6 @@ export const LoginScreen: React.FC = () => {
     const result = await loginDemoLearner()
     if (!result.success) setError(result.error || 'auth.demoLearnerUnavailable')
     setLoading(false)
-  }
-
-  const fillDemo = (role: 'volunteer' | 'admin') => {
-    setSelectedDemoRole(role)
-    setError(null)
-    if (role === 'volunteer') {
-      setUsername('volunteer1@literacy.org')
-      setPassword('Password123!')
-    } else {
-      setUsername('admin@literacy.org')
-      setPassword('AdminPass123!')
-    }
   }
 
   return (
@@ -113,12 +100,7 @@ export const LoginScreen: React.FC = () => {
                 type="text"
                 required
                 value={username}
-                onChange={e => {
-                  const value = e.target.value
-                  setUsername(value)
-                  if (value.trim().toLowerCase() === 'volunteer1@literacy.org') setSelectedDemoRole('volunteer')
-                  if (value.trim().toLowerCase() === 'admin@literacy.org') setSelectedDemoRole('admin')
-                }}
+                onChange={e => setUsername(e.target.value)}
                 className="w-full pl-11 pr-4 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-slate-50 text-slate-900 text-base focus:bg-white focus:ring-2 focus:ring-teal-600 focus:border-teal-600 transition-all"
                 placeholder="name@example.com"
               />
@@ -166,40 +148,18 @@ export const LoginScreen: React.FC = () => {
             {t('auth.continueAsGuest')}
           </Link>
         </div>
-        {/* Quick Demo Credentials */}
-        <div className="mt-6 pt-5 border-t border-slate-200">
-          <p className="text-xs text-slate-500 font-medium text-center mb-2.5">
-            Quick fill demo credentials:
-          </p>
-          <div className="grid grid-cols-2 gap-2">
+        {import.meta.env.DEV && (
+          <div className="mt-6 border-t border-slate-200 pt-5 text-center">
             <button
               type="button"
-              onClick={() => fillDemo('volunteer')}
-              aria-pressed={selectedDemoRole === 'volunteer'}
-              className={`touch-target py-2 px-3 text-xs font-semibold rounded-lg border transition-all ${selectedDemoRole === 'volunteer' ? 'bg-teal-700 text-white border-teal-700 shadow-sm' : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'}`}
+              onClick={handleDemoLearner}
+              disabled={loading}
+              className="touch-target rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
             >
-              Demo Volunteer
+              Demo Learner (development only)
             </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('admin')}
-              aria-pressed={selectedDemoRole === 'admin'}
-              className={`touch-target py-2 px-3 text-xs font-semibold rounded-lg border transition-all ${selectedDemoRole === 'admin' ? 'bg-teal-700 text-white border-teal-700 shadow-sm' : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'}`}
-            >
-              Demo Admin
-            </button>
-            {import.meta.env.DEV && (
-              <button
-                type="button"
-                onClick={handleDemoLearner}
-                disabled={loading}
-                className="touch-target col-span-2 py-2 px-3 text-sm font-semibold rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-              >
-                Demo Learner
-              </button>
-            )}
           </div>
-        </div>
+        )}
       </div>
 
       <div className="mt-6 text-center text-xs text-teal-200/80 max-w-sm">

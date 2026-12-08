@@ -111,3 +111,45 @@ large tasks, add a detailed report under `docs/progress/` and link it here.
 **Results:** Service names and routing are explicitly configured. The project is not production-ready and the API cannot safely use the local SQLite file as durable storage on Vercel.
 
 **Next steps:** Confirm service names and public paths, choose a persistent PostgreSQL provider, add its SQLAlchemy driver and environment variables, then verify deployment on a synthetic-data preview before considering production.
+
+## 2026-12-08 — Harden the project for a synthetic Vercel demo
+
+**Status:** In progress
+
+**Summary:** Added Psycopg 3 support and PostgreSQL URL normalization while keeping SQLite as the local default. Added database, bytecode, and editor swap patterns to `.gitignore`; the next step removes currently tracked database/cache artifacts from the Git index while preserving the local files. Demo seeding now requires three environment-provided passwords, creates an account linked to the first synthetic learner, and clears assignment rows if a disposable database is intentionally reset. Removed quick-fill passwords from the login screen. Updated demo and deployment documentation. No hosted database was created, no data was migrated, and no deployment was made.
+
+**Files changed:** `.gitignore`, `AGENTS.md`, `README.md`, `PROGRESS.md`, `client/src/pages/LoginScreen.tsx`, `docs/production-readiness.md`, `server/database.py`, `server/requirements.txt`, `server/seed.py`.
+
+**Checks run:** Not run — no test or build command was requested. A static diff review is pending.
+
+**Results:** Local code is prepared for a PostgreSQL-backed demo, but hosted PostgreSQL and the Vercel build remain unverified. An external PostgreSQL database and its environment values are still required.
+
+**Next steps:** Untrack the checked-in SQLite/bytecode artifacts without deleting local files, then create a brand-new hosted demo database, apply migrations, seed only synthetic data, and validate the Vercel deployment.
+
+## 2026-12-08 — Verify demo deployment hardening
+
+**Status:** In progress
+
+**Summary:** Fixed TypeScript errors discovered by the production frontend build: explicitly typed optional assignment request headers and removed two stale login-state references left after removing public quick-fill passwords. The tracked database/cache files are staged for index removal and verified to remain on disk.
+
+**Files changed:** `PROGRESS.md`, `client/src/pages/AssignmentsPage.tsx`, `client/src/pages/LoginScreen.tsx`.
+
+**Checks run:** `npm.cmd run build` (from `client`); `python -m py_compile database.py seed.py main.py` (from `server`); `git diff --check`; parsed `vercel.json` with PowerShell `ConvertFrom-Json`; confirmed `server/literacy.db` still exists locally.
+
+**Results:** Frontend TypeScript and Vite build completed successfully; Vite still reports the existing >500 kB main chunk warning. Python syntax compilation, JSON parsing, and diff whitespace check passed. Hosted PostgreSQL migrations and Vercel deployment remain untested.
+
+**Next steps:** Create a persistent PostgreSQL database and configure Vercel environment variables, then run migrations and synthetic demo seeding before the first API request.
+
+## 2026-12-08 — Clarify learner sign-in on the login screen
+
+**Status:** Completed
+
+**Summary:** Updated the English, Kannada, and Hindi login titles to include learner accounts, matching the newly seeded synthetic learner login.
+
+**Files changed:** `client/src/i18n/locales/en.json`, `client/src/i18n/locales/kn.json`, `client/src/i18n/locales/hi.json`, `PROGRESS.md`.
+
+**Checks run:** `npx.cmd tsc -b`; parsed the three locale JSON files; `npm.cmd run build`.
+
+**Results:** TypeScript and locale JSON checks passed. The Vite and PWA production build completed with exit code 0. Vite continues to report the existing large main chunk warning.
+
+**Next steps:** Use the seeded learner account for the hosted synthetic-data demo after preparing the external PostgreSQL database.
