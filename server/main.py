@@ -33,6 +33,9 @@ app = FastAPI(
         "Offline-first sync, analytics, learning progress, and consent-gated AI assistance"
     ),
     version="1.0.0",
+    docs_url="/api/docs" if environment == "production" else "/docs",
+    openapi_url="/api/openapi.json" if environment == "production" else "/openapi.json",
+    redoc_url=None,
     lifespan=lifespan,
 )
 

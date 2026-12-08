@@ -97,3 +97,17 @@ large tasks, add a detailed report under `docs/progress/` and link it here.
 **Results:** Implementation and documentation are in place. Existing local database and Python cache artifacts were not deliberately modified. The updated API requires running `python migrate.py` before startup.
 
 **Next steps:** Apply migration `0005` using the project's backup/data-safety process, restart the API and frontend, then verify publishing, learner submission, and role-scoped CSV export against a disposable database. Validate offline retry across browser restarts and devices before relying on it operationally.
+
+## 2026-12-08 — Prepare Vercel multi-service routing
+
+**Status:** Completed
+
+**Summary:** Added root Vercel Services configuration for the existing Vite client and FastAPI server. `/api/*` routes to FastAPI and all other paths route to Vite. Production API docs and OpenAPI paths use `/api/docs` and `/api/openapi.json`. The browser already calls the API through relative same-origin paths, so no service binding or API-base code change was needed. Documented that SQLite on Vercel Functions is not persistent storage and that a persistent database plus PostgreSQL driver and migrations are deployment prerequisites. No deployment was created.
+
+**Files changed:** `vercel.json`, `server/main.py`, `docs/production-readiness.md`, `PROGRESS.md`.
+
+**Checks run:** Parsed `vercel.json` with PowerShell's JSON parser; `git diff --check`. No Vercel CLI deployment or app build was run.
+
+**Results:** Service names and routing are explicitly configured. The project is not production-ready and the API cannot safely use the local SQLite file as durable storage on Vercel.
+
+**Next steps:** Confirm service names and public paths, choose a persistent PostgreSQL provider, add its SQLAlchemy driver and environment variables, then verify deployment on a synthetic-data preview before considering production.

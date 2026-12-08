@@ -292,3 +292,18 @@ later retry. The queued submission path has not been validated through browser
 restarts, multiple devices, or real-device connectivity changes. Treat quiz
 results as development functionality until those checks and the broader
 production readiness items in this report are addressed.
+
+# Vercel deployment configuration
+
+The repository root `vercel.json` defines a Vercel Services project with
+`client` (Vite) exposed at `/` and `server` (FastAPI, `main:app`) exposed under
+`/api/*`. In production, API docs and OpenAPI are available at `/api/docs` and
+`/api/openapi.json` so they follow the API route. The API currently uses
+same-origin relative browser requests, so no service-to-service binding is
+needed. Do not deploy `server/literacy.db` as a
+database: Vercel Functions have a read-only filesystem except for temporary
+scratch storage. Configure a persistent PostgreSQL database through
+`DATABASE_URL`, add/use a PostgreSQL SQLAlchemy driver, apply the versioned
+migrations to that database before API traffic, and use synthetic data only
+until the production security and recovery gaps are addressed. Vercel Services
+are currently documented as beta; confirm availability for the chosen team.
