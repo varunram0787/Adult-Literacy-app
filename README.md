@@ -321,8 +321,9 @@ enabled for your team. Do not use real learner records.
 2. In Vercel, configure `APP_ENV=production`, `DATABASE_URL`, a private
    `JWT_SECRET_KEY` (at least 32 characters), and `FRONTEND_ORIGINS` set to the
    exact HTTPS production site origin. Keep `AI_ENABLED=false`.
-3. From a trusted local terminal, set the same database URL and JWT key, set
-   `APP_ENV=development`, and set unique `DEMO_ADMIN_PASSWORD`,
+3. From a trusted local terminal, set the same database URL and a local
+   `JWT_SECRET_KEY` of at least 32 characters (it may be distinct from
+   the deployed key), set `APP_ENV=development`, and set unique `DEMO_ADMIN_PASSWORD`,
    `DEMO_VOLUNTEER_PASSWORD`, and `DEMO_LEARNER_PASSWORD` values. Run
    `python migrate.py`, then `python seed.py` against the **empty demo database**.
    Never set `ALLOW_DESTRUCTIVE_SEED` for this workflow.
@@ -333,6 +334,10 @@ enabled for your team. Do not use real learner records.
 This is only a synthetic-data project demo route. Hosted Postgres and Vercel
 function behavior have not yet been validated; the app is not cleared for real
 learner records or production program use.
+
+The migration runner translates the SQLite-compatible `DATETIME` type in the
+baseline migration to PostgreSQL `TIMESTAMP` at execution time. The checked-in
+migration file and its checksum remain unchanged for existing SQLite databases.
 
 ### Deployment architecture recommendation
 

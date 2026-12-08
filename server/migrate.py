@@ -86,6 +86,14 @@ def _apply_migration(connection: Connection, path: Path) -> None:
             if statement.strip()
         ]
         for statement in statements:
+            # The baseline SQL was authored for SQLite, which accepts DATETIME
+            # as a type name. PostgreSQL uses TIMESTAMP instead. Keep the
+            # migration file/checksum stable for existing SQLite databases,
+            # while translating this portable type alias at execution time.
+            if connection.dialect.name == "postgresql":
+                statement = re.sub(
+                    r"\bDATETIME\b", "TIMESTAMP", statement, flags=re.IGNORECASE
+                )
             connection.exec_driver_sql(statement)
         return
 

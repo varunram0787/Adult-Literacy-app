@@ -67,7 +67,9 @@ def seed_database(replace_existing: bool = False):
     print("Cleared existing data. Seeding fresh demo data...")
 
     # Initialize sync cursor
-    tracker = models.SyncCursorTracker(current_cursor=100)
+    # SQLite autoincrements an INTEGER PRIMARY KEY when omitted, but
+    # PostgreSQL does not; use the same stable singleton key as sync.py.
+    tracker = models.SyncCursorTracker(id=1, current_cursor=100)
     db.add(tracker)
 
     # 1. Seed Users (Volunteer & Admin)

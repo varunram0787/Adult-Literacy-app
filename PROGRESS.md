@@ -153,3 +153,31 @@ large tasks, add a detailed report under `docs/progress/` and link it here.
 **Results:** TypeScript and locale JSON checks passed. The Vite and PWA production build completed with exit code 0. Vite continues to report the existing large main chunk warning.
 
 **Next steps:** Use the seeded learner account for the hosted synthetic-data demo after preparing the external PostgreSQL database.
+
+## 2026-12-08 — Fix PostgreSQL baseline migration and seed setup
+
+**Status:** In progress
+
+**Summary:** The first hosted PostgreSQL migration failed because the SQLite baseline uses `DATETIME`, which PostgreSQL does not recognize. The migration runner now translates that type to `TIMESTAMP` only while executing against PostgreSQL, preserving the checked-in migration checksum for existing SQLite databases. Clarified that the local seed command also needs a 32-character `JWT_SECRET_KEY` because it imports the auth module. The hosted migration and seed have not yet been rerun.
+
+**Files changed:** `server/migrate.py`, `README.md`, `PROGRESS.md`.
+
+**Checks run:** Not run — no tests requested. The migration has not been rerun against the hosted database.
+
+**Results:** Code and setup documentation now address the reported PostgreSQL type incompatibility and local seed prerequisite. The Neon migration/seed result remains unverified.
+
+**Next steps:** Rerun migrations with the updated local code, set a local `JWT_SECRET_KEY`, then seed only if the hosted database is still empty.
+
+## 2026-12-08 — Fix PostgreSQL demo seed cursor insert
+
+**Status:** In progress
+
+**Summary:** After PostgreSQL migrations succeeded, demo seeding failed because SQLite autoincrements the `sync_cursor_tracker` integer primary key when omitted, while PostgreSQL requires a value. The seed now inserts the singleton tracker with `id=1`, matching the existing sync-path behavior. The failed transaction rolled back the tracker and user inserts; the seed must be rerun against the still-empty demo database.
+
+**Files changed:** `server/seed.py`, `README.md`, `PROGRESS.md`.
+
+**Checks run:** Not run — the hosted database seeding attempt failed; no automated tests were requested.
+
+**Results:** The seed code now supplies the required PostgreSQL key. Hosted seeding remains unverified.
+
+**Next steps:** Rerun `python seed.py` against the empty Neon database with the local `JWT_SECRET_KEY` and demo password environment variables set.
