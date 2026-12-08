@@ -181,3 +181,17 @@ large tasks, add a detailed report under `docs/progress/` and link it here.
 **Results:** The seed code now supplies the required PostgreSQL key. Hosted seeding remains unverified.
 
 **Next steps:** Rerun `python seed.py` against the empty Neon database with the local `JWT_SECRET_KEY` and demo password environment variables set.
+
+## 2026-12-08 — Make migration checksums portable across operating systems
+
+**Status:** In progress
+
+**Summary:** Vercel logs showed the API lifespan rejecting migration `0000` because its stored checksum differed from the deployed migration file. Confirmed Windows checks out the SQL migrations with CRLF while Git/Vercel use LF; the schema content is unchanged. Migration checksums are now normalized to LF, while validation accepts legacy raw-byte checksums for unchanged files. This preserves the seeded Neon ledger without editing the database or rerunning seed. Updated the deployment documentation with the current Neon migration/seed and login verification state.
+
+**Files changed:** `server/migrate.py`, `README.md`, `docs/production-readiness.md`, `PROGRESS.md`.
+
+**Checks run:** `python -m py_compile server/migrate.py`; `git diff --check`. The hosted API and migration ledger have not yet been rechecked with the new deployment. No database changes were made.
+
+**Results:** Root cause is confirmed by byte-level comparison: local SQL files have CRLF and Git blobs have LF. Existing applied migration records should now validate by matching either normalized or legacy raw checksum.
+
+**Next steps:** Push the patch to `main`, wait for Vercel to deploy, then verify `/api/health` and sign-in. Do not rerun migrations or seed for this checksum-only fix.

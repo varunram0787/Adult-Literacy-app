@@ -35,7 +35,24 @@ def _migration_files(migrations_dir: Path) -> list[tuple[int, str, Path]]:
 
 
 def _checksum(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    # Git commonly stores LF while Windows checkouts use CRLF. Hash the
+    # canonical LF representation so migration checksums are portable.
+    normalized = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(normalized).hexdigest()
+
+
+def _accepted_checksums(path: Path) -> set[str]:
+    raw = path.read_bytes()
+    normalized = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    crlf = normalized.replace(b"\n", b"\r\n")
+    # Older versions stored hashes of raw bytes. Accept both legacy newline
+    # forms for unchanged migration content, while writing normalized hashes
+    # going forward. The CRLF form must be derivable on Linux deployments too.
+    return {
+        hashlib.sha256(raw).hexdigest(),
+        hashlib.sha256(normalized).hexdigest(),
+        hashlib.sha256(crlf).hexdigest(),
+    }
 
 
 @contextmanager
@@ -130,7 +147,7 @@ def run_migrations(
                 applied = _applied_migrations(connection)
                 existing = applied.get(version)
                 if existing:
-                    if existing != (name, checksum):
+                    if existing[0] != name or existing[1] not in _accepted_checksums(path):
                         raise MigrationError(
                             f"Applied migration {version:04d} differs from "
                             "the version-controlled file"
@@ -187,7 +204,7 @@ def assert_migrations_current(
                 f"Database is missing migration {version:04d} ({name}); "
                 "run `python migrate.py` before starting the API."
             )
-        if record != (name, _checksum(path)):
+        if record[0] != name or record[1] not in _accepted_checksums(path):
             raise MigrationError(
                 f"Migration {version:04d} ({name}) does not match the "
                 "applied migration ledger"

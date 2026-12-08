@@ -310,13 +310,14 @@ are currently documented as beta; confirm availability for the chosen team.
 
 ## Demo deployment hardening (2026-12-08)
 
-The backend accepts managed PostgreSQL URLs through Psycopg 3, but hosted
-PostgreSQL has not been exercised by this project. The tracked local SQLite
+The backend accepts managed PostgreSQL URLs through Psycopg 3. A Neon database
+has been migrated and seeded with synthetic records, but the deployed API login
+has not yet been verified. A Windows-to-Linux line-ending checksum mismatch in
+the migration ledger was observed; a portability fix is prepared locally but
+has not yet been deployed. The tracked local SQLite
 database and Python bytecode are being removed from the current Git deployment
 tree and ignored for future changes; this does not erase older copies from Git
 history. Demo seeding now requires environment-provided passwords and creates a
 linked learner demo account. The browser no longer ships quick-fill demo
 passwords. Seed only a brand-new disposable hosted database with synthetic
-records. A Vercel preview remains unverified until a persistent database is
-created, migrations and seed are run there, and a preview is checked. Do not
-use real learner information.
+records. Do not use real learner information.

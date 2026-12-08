@@ -299,7 +299,7 @@ replicas against a local SQLite file.
 | --- | --- | --- |
 | `JWT_SECRET_KEY` | Required; minimum 32 characters | Signs API tokens. Use a unique secret manager value; never commit it. |
 | `FRONTEND_ORIGINS` | Localhost origins by default | Comma-separated exact browser origins allowed by CORS. |
-| `DATABASE_URL` | `sqlite:///./literacy.db` | SQLAlchemy URL. PostgreSQL URLs use Psycopg 3; hosted PostgreSQL has not yet been verified by this project. |
+| `DATABASE_URL` | `sqlite:///./literacy.db` | SQLAlchemy URL. PostgreSQL URLs use Psycopg 3; Neon migrations and synthetic seeding were manually exercised, while API login still needs deployment verification. |
 | `APP_ENV` | `development` | Set to `production` for a deployment environment. |
 | `DB_BACKUP_DIR` | `<database directory>/backups` | Optional SQLite backup location. Prefer a restricted, encrypted, off-host location. |
 | `ALLOW_DESTRUCTIVE_SEED` | Unset | Only set to `true` for a disposable database when intentionally replacing demo data. |
@@ -367,9 +367,11 @@ deploying a version that includes new migrations:
 python migrate.py
 ```
 
-The command is repeatable and records applied versions with checksums. Each
-migration runs in its own transaction. A failed migration is rolled back and
-reported; already completed earlier migrations remain recorded. Existing
+The command is repeatable and records applied versions with line-ending-
+normalized checksums. It also accepts legacy raw-byte checksums for unchanged
+migrations applied from Windows or Unix. Each migration runs in its own
+transaction. A failed migration is rolled back and reported; already completed
+earlier migrations remain recorded. Existing
 unversioned databases are upgraded without deleting records. Test upgrades
 against a separate copy before using real learner data. Keep applied migration
 files immutable; create the next numbered file for future schema changes.
